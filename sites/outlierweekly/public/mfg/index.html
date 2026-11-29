@@ -118,6 +118,45 @@
   :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   .card-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
   .dcard-title { color: var(--accent); font-size: 1rem; font-weight: 700; }
+  /* Staff identity and menu version. */
+  .staff-line { margin: 6px 0 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .staff-pill { display: inline-block; padding: 3px 10px; border-radius: 99px; background: var(--chip); color: var(--chip-text); font-size: 0.75rem; font-weight: 700; }
+  .ver-tag { display: inline-block; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); font-size: 0.72rem; font-weight: 700; }
+  /* Test-out exam. */
+  .jump-strip { display: flex; gap: 6px; flex-wrap: wrap; }
+  .jump-btn { min-width: 44px; min-height: 44px; padding: 0; background: #0f172a; border: 1px solid var(--border); color: var(--text); border-radius: 8px; font-weight: 700; }
+  .jump-btn.done { background: var(--chip); color: var(--chip-text); border-color: var(--accent); }
+  .jump-btn.current { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .opt-btn.selected { border-color: var(--blue); background: #162238; }
+  .attest { display: flex; gap: 10px; align-items: flex-start; background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 0.88rem; line-height: 1.5; margin-bottom: 14px; cursor: pointer; }
+  .attest input { width: 22px; height: 22px; min-height: 22px; margin-top: 2px; flex: 0 0 auto; }
+  .attest-name-label { display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+  .receipt { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 22px; }
+  .receipt h2 { margin: 0 0 2px; }
+  .verdict { display: inline-block; padding: 8px 14px; border-radius: 8px; font-weight: 800; letter-spacing: 0.04em; margin: 8px 0 16px; }
+  .verdict.pass { background: rgba(34,197,94,0.18); color: #bbf7d0; border: 1px solid var(--green); }
+  .verdict.fail { background: rgba(239,68,68,0.18); color: #fecaca; border: 1px solid var(--red); }
+  .receipt dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 16px; font-size: 0.9rem; }
+  .receipt dt { color: var(--muted); font-weight: 700; }
+  .receipt dd { margin: 0; }
+  .signature { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); font-size: 0.88rem; }
+  .signature .sig-name { font-family: Georgia, "Times New Roman", serif; font-size: 1.25rem; margin-top: 4px; }
+  @media print {
+    body { background: #fff; color: #000; padding: 0; }
+    header, .tabs, .filters, #loading, #expired, #db-view, #quiz-view, #flash-view,
+    #missed-view, #ref-view, #steps-view, #exam-setup, #exam-active, .tiny-note {
+      display: none !important;
+    }
+    .container { max-width: none; padding: 0; }
+    .receipt { border: none; background: #fff; color: #000; padding: 0; }
+    .receipt h2, .receipt h3, .receipt dt, .receipt dd, .receipt p, .receipt td, .receipt th { color: #000 !important; }
+    .receipt table, .receipt th, .receipt td { border-color: #999 !important; }
+    .verdict { border: 2px solid #000; background: #fff !important; color: #000 !important; }
+    .receipt .no-print { display: none !important; }
+    .receipt .chip { background: #fff !important; color: #000 !important; border: 1px solid #999; }
+    .receipt .missed-item, .receipt .signature { background: #fff !important; color: #000 !important; border-color: #999 !important; }
+    .receipt .muted { color: #333 !important; }
+  }
   @media (max-width: 480px) {
     body { padding: 12px; }
     h1 { font-size: 1.15rem; }
@@ -135,6 +174,7 @@
       <div>
         <p class="eyebrow" id="hdr-sub">&nbsp;</p>
         <h1 id="hdr-name">Loading…</h1>
+        <p class="staff-line"><span id="staff-pill" class="staff-pill" hidden></span><span id="menu-version" class="ver-tag" hidden></span></p>
       </div>
       <button id="lock-btn" type="button" title="Lock this session">Lock</button>
     </div>
@@ -145,6 +185,7 @@
       <button type="button" role="tab" data-mode="missed" aria-selected="false">Missed (<span id="missed-count">0</span>)</button>
       <button type="button" role="tab" data-mode="ref" aria-selected="false">Reference</button>
       <button type="button" role="tab" data-mode="steps" aria-selected="false">Steps</button>
+      <button type="button" role="tab" data-mode="exam" aria-selected="false">Test-Out</button>
     </div>
   </header>
 
@@ -158,11 +199,13 @@
 
   <main id="app" hidden>
     <div class="filters">
+      <select id="role-filter" aria-label="Role study track"></select>
       <select id="section-filter" aria-label="Menu section"></select>
       <select id="focus-filter" aria-label="Question focus">
         <option value="ALL">All topics</option>
         <option value="allergy">Allergies</option>
         <option value="ingredient">Ingredients</option>
+        <option value="mise">Mise en Place</option>
         <option value="beverage">Beverages</option>
         <option value="one">One-Liners</option>
         <option value="drop">Drop Lines</option>
@@ -259,6 +302,71 @@
         <p class="muted small" id="recite-status"></p>
       </div>
     </section>
+
+    <section id="exam-view" hidden>
+      <div id="exam-setup" class="card">
+        <h2>Test-out certification</h2>
+        <p class="muted small">Timed exam. No answers show until you submit. To certify you need 90% overall and 100% on severe allergens.</p>
+        <div class="filters">
+          <select id="exam-role" aria-label="Exam role track"></select>
+          <select id="exam-size" aria-label="Exam size">
+            <option value="30">30 questions · 15 min</option>
+            <option value="50">50 questions · 25 min</option>
+          </select>
+          <button type="button" id="exam-start">Start exam</button>
+        </div>
+        <div id="exam-history-wrap" hidden>
+          <h3>Past attempts</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Date</th><th>Role</th><th>Menu</th><th>Score</th><th>Allergens</th><th>Result</th></tr></thead>
+              <tbody id="exam-history"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="exam-active" hidden>
+        <div class="stats-bar">
+          <div class="stat">Time left: <strong id="exam-timer">15:00</strong></div>
+          <div class="stat">Answered: <strong id="exam-answered">0 of 30</strong></div>
+          <div class="stat">Role: <strong id="exam-role-label">—</strong></div>
+        </div>
+        <div class="card">
+          <div class="kicker" id="exam-kicker">Question</div>
+          <div class="q-text" id="exam-prompt">—</div>
+          <div class="options" id="exam-options"></div>
+          <div class="controls">
+            <span class="muted small">No right-or-wrong feedback until you submit.</span>
+            <div style="display:flex;gap:8px;">
+              <button type="button" id="exam-prev">← Prev</button>
+              <button type="button" id="exam-next">Next →</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0;">Jump to question</h3>
+          <div id="exam-jump" class="jump-strip"></div>
+        </div>
+        <div class="card">
+          <h2>Allergen escalation attestation</h2>
+          <p class="muted small">Required before you can submit.</p>
+          <label class="attest">
+            <input type="checkbox" id="exam-attest-check">
+            <span>I confirm I understand cross-contact prevention (wiping a surface does not remove allergen proteins), will POS red-flag every allergy order, verbally notify the chef/expo, and will never guess on an allergen.</span>
+          </label>
+          <label for="exam-attest-name" class="attest-name-label">Type your full name to sign</label>
+          <input id="exam-attest-name" class="search-input" type="text" autocomplete="off" placeholder="Full name">
+          <div class="grade-row">
+            <button type="button" id="exam-submit" disabled>Submit exam</button>
+            <button type="button" id="exam-abandon">Abandon</button>
+          </div>
+          <p class="muted small" id="exam-submit-note"></p>
+        </div>
+      </div>
+
+      <div id="exam-result" hidden></div>
+    </section>
   </main>
 
   <p class="tiny-note">Private study aid. Not indexed. Progress saves on this device.</p>
@@ -274,9 +382,21 @@
     drop: ["drop", "dropdetail"],
     allergy: ["contains", "notcontains", "scenario", "mod"],
     ingredient: ["ingredient", "notingredient"],
+    mise: ["mise"],
     beverage: ["tasting"],
     steps: ["member", "notmember", "sort"]
   };
+
+  // Role study tracks. A role narrows the question pool on top of the section
+  // and focus filters; "ALL" is every role at once.
+  var ROLE_TRACKS = {
+    ALL: { label: "All Staff", kinds: null, beverageOnly: false },
+    captain: { label: "Captain / Server", kinds: null, beverageOnly: false },
+    runner: { label: "Food Runner / Backwaiter", kinds: ["drop", "dropdetail", "mise", "contains", "notcontains", "scenario"], beverageOnly: false },
+    bartender: { label: "Bartender", kinds: ["tasting", "contains", "notcontains"], beverageOnly: true },
+    host: { label: "Host", kinds: ["steps", "one", "contains", "scenario"], beverageOnly: false }
+  };
+  var BEV_SECTIONS = ["Cocktails", "Wine — Red", "Wine — White", "Wine — Rose", "Wine — Sparkling", "Beer", "Spirits", "Tea"];
 
   var DATA = null;
   var BANK = [];
@@ -284,6 +404,10 @@
   var state = { missed: [], answered: {}, deck: [], index: 0, streak: 0, mastered: [] };
   var view = "db";
   var filters = { section: "ALL", focus: "allergy" };
+  var me = null;
+  var role = "ALL";
+  var exam = null;
+  var examTick = null;
   var safe = { gf: false, df: false, nf: false, shellfish: false };
   var flashIndex = 0;
   var flashFlipped = false;
@@ -853,6 +977,34 @@
           });
         }
       }
+
+      // Mise en place: plateware and tools for the runners and backwaiters.
+      var miseSegs = segments(dish.service, "ingredient");
+      if (miseSegs.length) {
+        var rngMise = rngFor("mise:" + dish.name);
+        var misePeers = [];
+        siblings.forEach(function (other) {
+          segments(other.service, "ingredient").forEach(function (s) { misePeers.push(s); });
+        });
+        var wideMise = [];
+        data.dishes.forEach(function (other) {
+          if (other.name === dish.name || other.section === dish.section) return;
+          segments(other.service, "ingredient").forEach(function (s) { wideMise.push(s); });
+        });
+        var miseUsable = function (candidate) {
+          return !miseSegs.some(function (x) { return tooSimilar(candidate, x); });
+        };
+        var miseNear = misePeers.filter(miseUsable);
+        var misePool = miseNear.length >= 3 ? miseNear : misePeers.concat(wideMise).filter(miseUsable);
+        if (misePool.length >= 3) {
+          var miseCorrect = miseSegs[Math.floor(rngMise() * miseSegs.length)];
+          addQuestion(bank, {
+            id: "mise:" + dish.name, kind: "mise", kicker: "Mise en place", section: dish.section,
+            dishName: dish.name, prompt: "Which item is on the mise en place for " + dish.name + "?",
+            correct: miseCorrect, pool: misePool
+          });
+        }
+      }
     });
 
     // Beverage tasting notes. Sparse sections borrow peers so the filter always works.
@@ -946,9 +1098,21 @@
     if (filters.section === "ALL") return true;
     return section === filters.section;
   }
+  function roleProfile() {
+    return ROLE_TRACKS[role] || ROLE_TRACKS.ALL;
+  }
+  function roleAllows(q) {
+    var p = roleProfile();
+    if (p.kinds && p.kinds.indexOf(q.kind) === -1) return false;
+    if (p.beverageOnly && BEV_SECTIONS.indexOf(q.section) === -1) return false;
+    return true;
+  }
+  function roleAllowsDish(d) {
+    return !roleProfile().beverageOnly || BEV_SECTIONS.indexOf(d.section) !== -1;
+  }
   function quizPool() {
     return BANK.filter(function (q) {
-      return sectionAllows(q.section) && focusAllows(q.kind);
+      return sectionAllows(q.section) && focusAllows(q.kind) && roleAllows(q);
     });
   }
   function rebuildQuizDeck() {
@@ -1126,7 +1290,7 @@
   }
 
   function flashCards() {
-    var dishes = DATA.dishes.filter(function (d) { return sectionAllows(d.section); });
+    var dishes = DATA.dishes.filter(function (d) { return sectionAllows(d.section) && roleAllowsDish(d); });
     var cards = [];
     if (filters.focus === "steps") {
       DATA.steps.forEach(function (approach) {
@@ -1280,9 +1444,303 @@
     }
   }
 
+  // ------------------------------------------------------------- test-out exam
+  function roleLabel(key) {
+    return (ROLE_TRACKS[key] || ROLE_TRACKS.ALL).label;
+  }
+  function fillRoleSelect(select, includeAll) {
+    var keys = includeAll ? ["ALL", "captain", "runner", "bartender", "host"] : ["captain", "runner", "bartender", "host"];
+    select.innerHTML = keys.map(function (key) {
+      return '<option value="' + key + '">' + esc(roleLabel(key)) + "</option>";
+    }).join("");
+  }
+  function isAllergenQ(q) {
+    return q.kind === "contains" || q.kind === "notcontains" || q.kind === "scenario";
+  }
+  function examPool(roleKey) {
+    var profile = ROLE_TRACKS[roleKey] || ROLE_TRACKS.ALL;
+    return BANK.filter(function (q) {
+      if (profile.kinds && profile.kinds.indexOf(q.kind) === -1) return false;
+      if (profile.beverageOnly && BEV_SECTIONS.indexOf(q.section) === -1) return false;
+      return true;
+    });
+  }
+  function pickExamQuestions(pool, size) {
+    var allergen = pool.filter(isAllergenQ);
+    var other = pool.filter(function (q) { return !isAllergenQ(q); });
+    var wantAllergen = Math.min(allergen.length, Math.max(6, Math.round(size * 0.3)));
+    var picked = shuffle(allergen.slice()).slice(0, wantAllergen);
+    picked = picked.concat(shuffle(other.slice()).slice(0, Math.max(0, size - picked.length)));
+    if (picked.length < size) {
+      picked = picked.concat(shuffle(allergen.slice(wantAllergen)).slice(0, size - picked.length));
+    }
+    return shuffle(picked).slice(0, size);
+  }
+  function examTimeLeft() {
+    if (!exam) return 0;
+    return Math.max(0, Math.round((exam.deadline - Date.now()) / 1000));
+  }
+  function examTimeText() {
+    var left = examTimeLeft();
+    var m = Math.floor(left / 60);
+    var s = left % 60;
+    return m + ":" + (s < 10 ? "0" + s : s);
+  }
+  function examAnsweredCount() {
+    return exam ? Object.keys(exam.answers).length : 0;
+  }
+  function examSignatureReady() {
+    var checked = $("exam-attest-check").checked;
+    var signed = $("exam-attest-name").value.trim();
+    return checked && signed.length > 0;
+  }
+  function updateExamSubmit() {
+    var btn = $("exam-submit");
+    var ready = !!(exam && !exam.submitted && !exam.locked && examSignatureReady());
+    btn.disabled = !ready;
+    var note = $("exam-submit-note");
+    if (exam && exam.locked) note.textContent = "Time is up. Complete the attestation and submit.";
+    else if (!examSignatureReady()) note.textContent = "Tick the attestation and sign your full name to enable submit.";
+    else note.textContent = "";
+  }
+  function startExam() {
+    var roleKey = $("exam-role").value || "captain";
+    var spec = $("exam-size").value === "50" ? { size: 50, minutes: 25 } : { size: 30, minutes: 15 };
+    var pool = examPool(roleKey);
+    if (!pool.length) {
+      $("exam-submit-note").textContent = "";
+      alert("No questions match that role track yet.");
+      return;
+    }
+    var questions = pickExamQuestions(pool, Math.min(spec.size, pool.length));
+    exam = {
+      role: roleKey,
+      size: questions.length,
+      minutes: spec.minutes,
+      questions: questions,
+      answers: {},
+      index: 0,
+      startedAt: Date.now(),
+      deadline: Date.now() + spec.minutes * 60 * 1000,
+      submitted: false,
+      locked: false
+    };
+    // The signature must be typed by the person sitting the exam, so never prefill it.
+    $("exam-attest-check").checked = false;
+    $("exam-attest-name").value = "";
+    $("exam-setup").hidden = true;
+    $("exam-result").hidden = true;
+    $("exam-active").hidden = false;
+    $("exam-role-label").textContent = roleLabel(roleKey);
+    if (examTick) clearInterval(examTick);
+    examTick = setInterval(function () {
+      if (!exam) return;
+      $("exam-timer").textContent = examTimeText();
+      if (examTimeLeft() <= 0 && !exam.locked) {
+        exam.locked = true;
+        clearInterval(examTick);
+        examTick = null;
+        renderExam();
+      }
+    }, 1000);
+    renderExam();
+  }
+  function renderExam() {
+    if (!exam) return;
+    var q = exam.questions[exam.index];
+    var chosen = exam.answers[q.id] || null;
+    $("exam-timer").textContent = examTimeText();
+    $("exam-answered").textContent = examAnsweredCount() + " of " + exam.questions.length;
+    $("exam-kicker").textContent = q.kicker + (q.section ? " · " + q.section : "") + " · " + (exam.index + 1) + " / " + exam.questions.length;
+    $("exam-prompt").textContent = q.prompt;
+    $("exam-options").innerHTML = q.options.map(function (text, i) {
+      var cls = "opt-btn" + (chosen === text ? " selected" : "");
+      return '<button type="button" class="' + cls + '" data-exam-opt="' + i + '">' +
+        '<span class="key-hint">' + (i + 1) + "</span><span>" + esc(text) + "</span></button>";
+    }).join("");
+    $("exam-jump").innerHTML = exam.questions.map(function (item, i) {
+      var cls = "jump-btn";
+      if (exam.answers[item.id]) cls += " done";
+      if (i === exam.index) cls += " current";
+      return '<button type="button" class="' + cls + '" data-jump="' + i + '" aria-label="Question ' + (i + 1) +
+        (exam.answers[item.id] ? ", answered" : "") + '">' + (i + 1) + "</button>";
+    }).join("");
+    updateExamSubmit();
+  }
+  function kindGroup(kind) {
+    if (kind === "contains" || kind === "notcontains") return "Allergen checks";
+    if (kind === "scenario") return "Allergy scenarios";
+    if (kind === "ingredient" || kind === "notingredient") return "Ingredients";
+    if (kind === "mise") return "Mise en place";
+    if (kind === "one" || kind === "detail") return "One-liners";
+    if (kind === "drop" || kind === "dropdetail") return "Drop lines";
+    if (kind === "tasting") return "Tasting notes";
+    if (kind === "member" || kind === "notmember" || kind === "sort") return "Steps of service";
+    return "Other";
+  }
+  function examTally() {
+    var correct = 0;
+    var allergenTotal = 0;
+    var allergenCorrect = 0;
+    var groups = {};
+    exam.questions.forEach(function (q) {
+      var chosen = exam.answers[q.id] || "";
+      var right = chosen === q.correctText;
+      if (right) correct += 1;
+      if (isAllergenQ(q)) {
+        allergenTotal += 1;
+        if (right) allergenCorrect += 1;
+      }
+      var key = kindGroup(q.kind);
+      if (!groups[key]) groups[key] = { correct: 0, total: 0 };
+      groups[key].total += 1;
+      if (right) groups[key].correct += 1;
+    });
+    return { correct: correct, total: exam.questions.length, allergenTotal: allergenTotal, allergenCorrect: allergenCorrect, groups: groups };
+  }
+  function localExamReceipt(tally, signature) {
+    var ok = tally.total > 0 && tally.correct * 10 >= tally.total * 9;
+    var allergOk = tally.allergenTotal === 0 || tally.allergenCorrect >= tally.allergenTotal;
+    return {
+      id: "local",
+      role: exam.role,
+      menuVersion: DATA.config.updated,
+      totalQuestions: tally.total,
+      correctCount: tally.correct,
+      allergenTotal: tally.allergenTotal,
+      allergenCorrect: tally.allergenCorrect,
+      passed: ok && allergOk,
+      overallPct: Math.round((tally.correct / tally.total) * 1000) / 10,
+      allergenPct: tally.allergenTotal ? Math.round((tally.allergenCorrect / tally.allergenTotal) * 1000) / 10 : 100,
+      durationSec: Math.round((Date.now() - exam.startedAt) / 1000),
+      attestationName: signature,
+      attestedAt: Math.floor(Date.now() / 1000),
+      breakdown: tally.groups,
+      persisted: false
+    };
+  }
+  function submitExam() {
+    if (!exam || exam.submitted) return;
+    var signature = $("exam-attest-name").value.trim();
+    if (!examSignatureReady() || !signature) return;
+    exam.submitted = true;
+    if (examTick) { clearInterval(examTick); examTick = null; }
+    var tally = examTally();
+    var payload = {
+      role: exam.role,
+      totalQuestions: tally.total,
+      correctCount: tally.correct,
+      allergenTotal: tally.allergenTotal,
+      allergenCorrect: tally.allergenCorrect,
+      durationSec: Math.round((Date.now() - exam.startedAt) / 1000),
+      attestationName: signature,
+      breakdown: tally.groups
+    };
+    $("exam-submit").disabled = true;
+    $("exam-submit-note").textContent = "Saving your receipt…";
+    fetch("/mfg/api/exam", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      return res.ok ? res.json() : null;
+    }).then(function (receipt) {
+      renderExamReceipt(receipt || localExamReceipt(tally, signature), tally);
+    }).catch(function () {
+      renderExamReceipt(localExamReceipt(tally, signature), tally);
+    });
+  }
+  function renderExamReceipt(receipt, tally) {
+    $("exam-active").hidden = true;
+    $("exam-setup").hidden = true;
+    var result = $("exam-result");
+    result.hidden = false;
+    var passed = !!receipt.passed;
+    var staffName = (me && me.name) || "Staff";
+    var when = new Date((receipt.attestedAt || Math.floor(Date.now() / 1000)) * 1000);
+    var groupRows = Object.keys(tally.groups).sort().map(function (key) {
+      var g = tally.groups[key];
+      return "<tr><td>" + esc(key) + "</td><td>" + g.correct + " / " + g.total + "</td><td>" +
+        Math.round((g.correct / g.total) * 100) + "%</td></tr>";
+    }).join("");
+    var missed = exam.questions.filter(function (q) {
+      return exam.answers[q.id] !== q.correctText;
+    }).map(function (q) {
+      var chosen = exam.answers[q.id];
+      return '<div class="missed-item">' +
+        '<div class="small muted">' + esc(q.kicker) + (q.section ? " · " + esc(q.section) : "") + "</div>" +
+        '<div class="prompt">' + esc(q.prompt) + "</div>" +
+        '<div class="small"><b>Your answer:</b> ' + (chosen ? esc(chosen) : '<span class="muted">skipped</span>') + "</div>" +
+        '<div class="small"><b>Correct:</b> ' + esc(q.correctText) + "</div>" +
+        "</div>";
+    }).join("");
+    result.innerHTML = '' +
+      '<div class="receipt">' +
+      "<h2>" + esc(DATA.config.displayName) + "</h2>" +
+      '<p class="muted small" style="margin-top:0;">Test-out exam receipt</p>' +
+      '<div class="verdict ' + (passed ? "pass" : "fail") + '">' + (passed ? "CERTIFIED — FLOOR READY" : "NEEDS REVIEW") + "</div>" +
+      "<dl>" +
+      "<dt>Staff</dt><dd>" + esc(staffName) + "</dd>" +
+      "<dt>Signed</dt><dd>" + esc(receipt.attestationName || "") + "</dd>" +
+      "<dt>Role track</dt><dd>" + esc(roleLabel(receipt.role)) + "</dd>" +
+      "<dt>Menu version</dt><dd>v" + esc(receipt.menuVersion || DATA.config.updated) + "</dd>" +
+      "<dt>Overall</dt><dd>" + receipt.overallPct + "% (" + receipt.correctCount + " of " + receipt.totalQuestions + ")</dd>" +
+      "<dt>Severe allergens</dt><dd>" + receipt.allergenPct + "% (" + receipt.allergenCorrect + " of " + receipt.allergenTotal + ")</dd>" +
+      "<dt>Time used</dt><dd>" + Math.floor((receipt.durationSec || 0) / 60) + " min " + ((receipt.durationSec || 0) % 60) + " sec</dd>" +
+      "<dt>Timestamp</dt><dd>" + esc(when.toISOString().replace("T", " ").slice(0, 19)) + " UTC</dd>" +
+      "<dt>Receipt</dt><dd>" + esc(receipt.id) + (receipt.persisted === false ? " (not saved: no database)" : "") + "</dd>" +
+      "</dl>" +
+      "<h3>Category breakdown</h3>" +
+      '<div class="table-scroll"><table><thead><tr><th>Category</th><th>Correct</th><th>Rate</th></tr></thead><tbody>' + groupRows + "</tbody></table></div>" +
+      "<h3>Missed questions</h3>" +
+      (missed || '<p class="muted small">None. Every answer was correct.</p>') +
+      '<div class="signature"><b>Allergen escalation attestation</b><div class="small">I confirm I understand cross-contact prevention (wiping a surface does not remove allergen proteins), will POS red-flag every allergy order, verbally notify the chef/expo, and will never guess on an allergen.</div>' +
+      '<div class="sig-name">' + esc(receipt.attestationName || "") + "</div></div>" +
+      '<div class="grade-row no-print" style="margin-top:18px;">' +
+      '<button type="button" data-exam-print>Print / Save PDF Certificate</button>' +
+      '<button type="button" data-exam-again>New exam</button>' +
+      "</div>" +
+      "</div>";
+    result.scrollIntoView({ block: "start" });
+    loadExamHistory();
+  }
+  function loadExamHistory() {
+    fetch("/mfg/api/my-exams", { credentials: "same-origin", headers: { "Accept": "application/json" }, cache: "no-store" })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (body) {
+        var exams = (body && body.exams) || [];
+        var wrap = $("exam-history-wrap");
+        if (!exams.length) { wrap.hidden = true; return; }
+        wrap.hidden = false;
+        $("exam-history").innerHTML = exams.map(function (run) {
+          var when = new Date((run.attested_at || run.created_at || 0) * 1000);
+          var score = run.total_questions ? Math.round((run.correct_count / run.total_questions) * 100) : 0;
+          var allergens = run.allergen_total ? Math.round((run.allergen_correct / run.allergen_total) * 100) : 100;
+          return "<tr><td>" + esc(when.toISOString().slice(0, 10)) + "</td><td>" + esc(roleLabel(run.role)) +
+            "</td><td>v" + esc(run.menu_version || "") + "</td><td>" + score + "%</td><td>" + allergens + "%</td><td>" +
+            (run.passed ? '<span class="ok">Certified</span>' : '<span class="bad">Needs review</span>') + "</td></tr>";
+        }).join("");
+      })
+      .catch(function () { $("exam-history-wrap").hidden = true; });
+  }
+  function resetExamSetup() {
+    exam = null;
+    if (examTick) { clearInterval(examTick); examTick = null; }
+    $("exam-result").hidden = true;
+    $("exam-result").innerHTML = "";
+    $("exam-active").hidden = true;
+    $("exam-setup").hidden = false;
+    $("exam-attest-check").checked = false;
+    $("exam-attest-name").value = "";
+    $("exam-submit").disabled = true;
+    $("exam-submit-note").textContent = "";
+    loadExamHistory();
+  }
+
   function setView(next) {
     view = next;
-    ["db", "quiz", "flash", "missed", "ref", "steps"].forEach(function (name) {
+    ["db", "quiz", "flash", "missed", "ref", "steps", "exam"].forEach(function (name) {
       $(name + "-view").hidden = name !== next;
     });
     Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (btn) {
@@ -1296,6 +1754,10 @@
     if (next === "missed") renderMissed();
     if (next === "ref") renderRef();
     if (next === "steps") renderSteps();
+    if (next === "exam") {
+      if (exam && !exam.submitted) renderExam();
+      else if ($("exam-result").hidden) loadExamHistory();
+    }
   }
 
   // ---------------------------------------------------------------- actions
@@ -1315,6 +1777,28 @@
     }
     saveState();
     renderQuiz();
+    logAttempt(q, chosen);
+  }
+  // Fire-and-forget audit trail. The page never waits on it, and a failure
+  // (offline, no D1) leaves the local score untouched.
+  function logAttempt(q, chosen) {
+    try {
+      fetch("/mfg/api/attempt", {
+        method: "POST",
+        credentials: "same-origin",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          questionId: q.id,
+          kind: q.kind,
+          section: q.section || "",
+          dishName: q.dishName || "",
+          isAllergen: isAllergenQ(q),
+          isCorrect: chosen === q.correctText,
+          chosenText: chosen
+        })
+      }).catch(function () { return null; });
+    } catch (err) { /* ignore */ }
   }
   function step(delta) {
     if (!state.deck.length) return;
@@ -1346,6 +1830,18 @@
     });
     $("focus-filter").addEventListener("change", function (e) {
       filters.focus = e.target.value;
+      applyFilters();
+    });
+    var roleSelect = $("role-filter");
+    fillRoleSelect(roleSelect, true);
+    if (me && ROLE_TRACKS[me.role]) role = me.role;
+    roleSelect.value = role;
+    roleSelect.addEventListener("change", function () {
+      role = roleSelect.value;
+      if (roleProfile().beverageOnly) {
+        filters.section = "ALL";
+        sectionSelect.value = "ALL";
+      }
       applyFilters();
     });
   }
@@ -1438,6 +1934,44 @@
     $("recite-nailed").addEventListener("click", function () { reciteState = "nailed"; renderRecite(); });
     $("recite-again").addEventListener("click", function () { reciteState = "again"; renderRecite(); });
 
+    // Test-out exam controls.
+    fillRoleSelect($("exam-role"), false);
+    $("exam-role").value = me && ROLE_TRACKS[me.role] ? me.role : "captain";
+    $("exam-start").addEventListener("click", startExam);
+    $("exam-options").addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-exam-opt]");
+      if (!btn || !exam || exam.submitted || exam.locked) return;
+      var q = exam.questions[exam.index];
+      exam.answers[q.id] = q.options[Number(btn.getAttribute("data-exam-opt"))];
+      renderExam();
+    });
+    $("exam-jump").addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-jump]");
+      if (!btn || !exam) return;
+      exam.index = Number(btn.getAttribute("data-jump"));
+      renderExam();
+    });
+    $("exam-prev").addEventListener("click", function () {
+      if (!exam) return;
+      exam.index = (exam.index - 1 + exam.questions.length) % exam.questions.length;
+      renderExam();
+    });
+    $("exam-next").addEventListener("click", function () {
+      if (!exam) return;
+      exam.index = (exam.index + 1) % exam.questions.length;
+      renderExam();
+    });
+    $("exam-attest-check").addEventListener("change", updateExamSubmit);
+    $("exam-attest-name").addEventListener("input", updateExamSubmit);
+    $("exam-submit").addEventListener("click", submitExam);
+    $("exam-abandon").addEventListener("click", function () {
+      if (window.confirm("Abandon this exam? Your answers are lost and nothing is submitted.")) resetExamSetup();
+    });
+    $("exam-result").addEventListener("click", function (e) {
+      if (e.target.closest("[data-exam-print]")) { window.print(); return; }
+      if (e.target.closest("[data-exam-again]")) resetExamSetup();
+    });
+
     $("lock-btn").addEventListener("click", function () {
       fetch("/mfg/logout", { method: "POST", credentials: "same-origin", redirect: "manual" })
         .catch(function () { return null; })
@@ -1471,7 +2005,8 @@
   }
 
   // ------------------------------------------------------------------- boot
-  function boot(data) {
+  function boot(data, identity) {
+    me = identity || null;
     // The beverage matrix ships in the same payload. Fold it into the dish
     // list so the database, filters and question builders all see it.
     if (data.bev && data.bev.length) {
@@ -1493,6 +2028,12 @@
     document.title = data.config.displayName + " — " + data.config.subtitle;
     $("hdr-sub").textContent = data.config.subtitle;
     $("hdr-name").textContent = data.config.displayName;
+
+    var staffName = me && me.name ? me.name : "Staff";
+    $("staff-pill").textContent = staffName + " · " + roleLabel(me && ROLE_TRACKS[me.role] ? me.role : "ALL");
+    $("staff-pill").hidden = false;
+    $("menu-version").textContent = "v" + ((me && me.menuVersion) || data.config.updated || "");
+    $("menu-version").hidden = false;
 
     BANK = buildBank(data);
     BY_ID = {};
@@ -1524,18 +2065,28 @@
     $("expired").hidden = false;
   }
 
-  fetch("/mfg/data.json", {
+  var dataRequest = fetch("/mfg/data.json", {
     credentials: "same-origin",
     headers: { "Accept": "application/json" },
     cache: "no-store"
   }).then(function (res) {
-    if (res.status === 401 || res.status === 403) { showExpired(); return null; }
-    if (!res.ok) { showExpired(); return null; }
+    if (!res.ok) return null;
     return res.json();
-  }).then(function (data) {
-    if (!data) return;
-    if (!data.dishes || !data.sections || !data.config) { showExpired(); return; }
-    boot(data);
+  }).catch(function () { return null; });
+
+  var identityRequest = fetch("/mfg/me", {
+    credentials: "same-origin",
+    headers: { "Accept": "application/json" },
+    cache: "no-store"
+  }).then(function (res) {
+    return res.ok ? res.json() : null;
+  }).catch(function () { return null; });
+
+  Promise.all([dataRequest, identityRequest]).then(function (out) {
+    var data = out[0];
+    var identity = out[1];
+    if (!data || !data.dishes || !data.sections || !data.config) { showExpired(); return; }
+    boot(data, identity);
   }).catch(function () {
     showExpired();
   });

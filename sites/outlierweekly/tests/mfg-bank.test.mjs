@@ -17,7 +17,8 @@ if (start < 0 || end < 0 || end <= start) {
   process.exit(1);
 }
 const engineSource = html.slice(start, end) +
-  "\nthis.buildBank = buildBank;\nthis.FOCUS_KINDS = FOCUS_KINDS;\n" +
+  "\nthis.buildBank = buildBank;\nthis.FOCUS_KINDS = FOCUS_KINDS;\nthis.ROLE_TRACKS = ROLE_TRACKS;\n" +
+  "this.BEV_SECTIONS = BEV_SECTIONS;\n" +
   "this.canonAllergen = canonAllergen;\nthis.tooSimilar = tooSimilar;\n";
 
 const ctx = {
@@ -26,7 +27,7 @@ const ctx = {
 };
 vm.createContext(ctx);
 vm.runInContext(engineSource, ctx, { filename: "mfg-engine.js" });
-const { buildBank, FOCUS_KINDS, canonAllergen, tooSimilar } = ctx;
+const { buildBank, FOCUS_KINDS, ROLE_TRACKS, BEV_SECTIONS, canonAllergen, tooSimilar } = ctx;
 
 // Mirror boot(): fold the beverage matrix into the dish list and dedupe allergens.
 function makeData() {
@@ -153,6 +154,23 @@ for (const section of data.sections) {
   if (section === "Tea") continue;
   ok(`section "${section}" has questions`, n > 0, String(n));
 }
+
+// 6b. Each role track has questions, and the bartender track stays on beverages.
+for (const [key, profile] of Object.entries(ROLE_TRACKS)) {
+  const inTrack = bankA.filter((q) => {
+    if (profile.kinds && !profile.kinds.includes(q.kind)) return false;
+    if (profile.beverageOnly && !BEV_SECTIONS.includes(q.section)) return false;
+    return true;
+  });
+  ok(`role track "${key}" has questions`, inTrack.length > 0, String(inTrack.length));
+  if (profile.beverageOnly) {
+    const offMenu = inTrack.filter((q) => !BEV_SECTIONS.includes(q.section));
+    ok(`role track "${key}" stays in beverage sections`, offMenu.length === 0, String(offMenu.length));
+  }
+}
+const miseQuestions = bankA.filter((q) => q.kind === "mise");
+ok("mise en place questions exist for service dishes", miseQuestions.length >= 30, String(miseQuestions.length));
+ok("every mise question names a dish", miseQuestions.every((q) => !!q.dishName && q.prompt.includes(q.dishName)));
 
 // 7. Every flashcard filter has cards to show.
 const t = (v) => (typeof v === "string" ? v.trim() : "");

@@ -61,7 +61,7 @@ const noSecret = { ASSETS: assets };
 const login = await call("/mfg/login", {
   method: "POST",
   headers: { Origin: "https://outlierweekly.com" },
-  body: new URLSearchParams({ password: "test-password" }),
+  body: new URLSearchParams({ password: "test-password", name: "Test Server", pin: "1234", role: "captain" }),
 }, noSecret);
 ok("login without a configured secret sets no cookie", !login.headers.get("Set-Cookie"));
 const dataNoSecret = await call("/mfg/data.json", {}, noSecret);
@@ -71,7 +71,7 @@ ok("data without a configured secret is 401", dataNoSecret.status === 401, dataN
 const good = await call("/mfg/login", {
   method: "POST",
   headers: { Origin: "https://outlierweekly.com" },
-  body: new URLSearchParams({ password: "test-password" }),
+  body: new URLSearchParams({ password: "test-password", name: "Test Server", pin: "1234", role: "captain" }),
 });
 const cookie = (good.headers.get("Set-Cookie") || "").split(";")[0];
 ok("correct password returns 303 with a cookie", good.status === 303 && cookie.includes("mfg_session="), good.status);

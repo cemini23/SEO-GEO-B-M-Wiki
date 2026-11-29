@@ -75,20 +75,18 @@ function isUnlistedPath(pathname) {
 
 const MFG_PREFIX = "/mfg";
 const MFG_COOKIE = "mfg_session";
-const MFG_SESSION_INPUT = "mfg-session-v1";
+const MFG_SESSION_INPUT = "mfg-session-v2";
 const MFG_MAX_AGE = 43200;
 const MFG_COOKIE_ATTRS = "HttpOnly; Secure; SameSite=Lax; Path=/mfg";
 const MFG_TEXT_ENCODER = new TextEncoder();
+const MFG_ROLES = ["captain", "runner", "bartender", "host"];
 
 function isMfgPath(pathname) {
   const p = normalizePath(pathname);
   return p === MFG_PREFIX || p.startsWith(`${MFG_PREFIX}/`);
 }
 
-// HMAC-SHA256 over the session input plus an expiry timestamp, keyed by the
-// shared password. Signing the expiry means a copied cookie stops working when
-// it times out, unlike a digest of a constant.
-async function mfgSessionValue(secret, expiresAt) {
+async function mfgHmac(secret, message) {
   const key = await crypto.subtle.importKey(
     "raw",
     MFG_TEXT_ENCODER.encode(secret),
@@ -99,11 +97,44 @@ async function mfgSessionValue(secret, expiresAt) {
   const signature = await crypto.subtle.sign(
     "HMAC",
     key,
-    MFG_TEXT_ENCODER.encode(`${MFG_SESSION_INPUT}:${expiresAt}`)
+    MFG_TEXT_ENCODER.encode(message)
   );
   return Array.from(new Uint8Array(signature))
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
+}
+
+// One normal form for a staff name, so "Ana  Ruiz" and "ana ruiz" are one person.
+function mfgNameNorm(name) {
+  return String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function mfgPinHash(secret, nameNorm, pin) {
+  return mfgHmac(secret, `pin:${nameNorm}:${pin}`);
+}
+
+// Session payload: staffId.role.isAdmin.expiresAt, signed as a whole.
+// Signing the payload means a copied cookie stops working at expiry, and
+// neither the role nor the id can be edited without breaking the signature.
+function mfgSessionPayload(staffId, role, isAdmin, expiresAt) {
+  return `${staffId}.${role}.${isAdmin}.${expiresAt}`;
+}
+
+async function mfgSessionValue(secret, staffId, role, isAdmin, expiresAt) {
+  const payload = mfgSessionPayload(staffId, role, isAdmin, expiresAt);
+  const signature = await mfgHmac(secret, `${MFG_SESSION_INPUT}:${payload}`);
+  return `${payload}.${signature}`;
+}
+
+function mfgParseSession(value) {
+  const parts = String(value || "").split(".");
+  if (parts.length !== 5) return null;
+  const [staffId, role, isAdmin, expiresAt, signature] = parts;
+  if (!staffId || !role || !signature) return null;
+  if (isAdmin !== "0" && isAdmin !== "1") return null;
+  const exp = Number(expiresAt);
+  if (!Number.isFinite(exp) || exp <= 0) return null;
+  return { staffId, role, isAdmin, expiresAt: exp, signature };
 }
 
 function parseCookies(request) {
@@ -135,23 +166,27 @@ function mfgSecret(env) {
   return secret;
 }
 
-async function mfgIsAuthed(request, env) {
+async function mfgReadSession(request, env) {
   const secret = mfgSecret(env);
-  if (!secret) return false;
-  const value = parseCookies(request)[MFG_COOKIE];
-  if (!value) return false;
-  const dot = value.indexOf(".");
-  if (dot < 1) return false;
-  const expiresAt = Number(value.slice(0, dot));
-  const signature = value.slice(dot + 1);
-  if (!Number.isFinite(expiresAt) || expiresAt * 1000 <= Date.now()) return false;
-  const expected = await mfgSessionValue(secret, expiresAt);
-  return mfgSafeEqual(signature, expected);
+  if (!secret) return null;
+  const parsed = mfgParseSession(parseCookies(request)[MFG_COOKIE]);
+  if (!parsed) return null;
+  if (parsed.expiresAt * 1000 <= Date.now()) return null;
+  const expected = await mfgHmac(
+    secret,
+    `${MFG_SESSION_INPUT}:${mfgSessionPayload(parsed.staffId, parsed.role, parsed.isAdmin, parsed.expiresAt)}`
+  );
+  if (!mfgSafeEqual(parsed.signature, expected)) return null;
+  return { staffId: parsed.staffId, role: parsed.role, isAdmin: parsed.isAdmin, expiresAt: parsed.expiresAt };
 }
 
-async function mfgSessionCookieValue(secret) {
+async function mfgIsAuthed(request, env) {
+  return (await mfgReadSession(request, env)) !== null;
+}
+
+async function mfgSessionCookieValue(secret, staffId, role, isAdmin) {
   const expiresAt = Math.floor(Date.now() / 1000) + MFG_MAX_AGE;
-  return `${expiresAt}.${await mfgSessionValue(secret, expiresAt)}`;
+  return mfgSessionValue(secret, staffId, role, isAdmin, expiresAt);
 }
 
 function mfgSessionCookie(value, maxAge) {
@@ -180,13 +215,95 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+// ---------------------------------------------------------------------------
+// D1 access. Every helper returns a neutral value when env.MFG_DB is unbound,
+// so local dev and tests run in localStorage-only mode instead of throwing.
+// ---------------------------------------------------------------------------
+
+function mfgDb(env) {
+  return env && env.MFG_DB ? env.MFG_DB : null;
+}
+
+async function mfgDbFirst(env, sql, args) {
+  const db = mfgDb(env);
+  if (!db) return null;
+  try {
+    return await db.prepare(sql).bind(...args).first();
+  } catch {
+    return null;
+  }
+}
+
+async function mfgDbRun(env, sql, args) {
+  const db = mfgDb(env);
+  if (!db) return false;
+  try {
+    await db.prepare(sql).bind(...args).run();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function mfgStaffByName(env, nameNorm) {
+  return mfgDbFirst(env, "SELECT * FROM staff WHERE name_norm = ?1", [nameNorm]);
+}
+
+async function mfgStaffById(env, staffId) {
+  return mfgDbFirst(env, "SELECT * FROM staff WHERE id = ?1", [staffId]);
+}
+
+function mfgJson(status, body) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: mfgNoStoreHeaders({ "Content-Type": "application/json; charset=utf-8" }),
+  });
+}
+
+async function mfgJsonBody(request) {
+  try {
+    const body = await request.json();
+    return body && typeof body === "object" ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+function mfgClampInt(value, min, max) {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n)) return min;
+  return Math.min(max, Math.max(min, n));
+}
+
+// Pass gate. Integer math avoids float drift at exactly 90%.
+export function mfgExamVerdict(correctCount, totalQuestions, allergenCorrect, allergenTotal) {
+  const total = Math.max(0, Math.floor(Number(totalQuestions) || 0));
+  const correct = Math.max(0, Math.floor(Number(correctCount) || 0));
+  const allergenTotalSafe = Math.max(0, Math.floor(Number(allergenTotal) || 0));
+  const allergenCorrectSafe = Math.max(0, Math.floor(Number(allergenCorrect) || 0));
+  const overallPct = total > 0 ? Math.round((correct / total) * 1000) / 10 : 0;
+  const allergenPct = allergenTotalSafe > 0
+    ? Math.round((allergenCorrectSafe / allergenTotalSafe) * 1000) / 10
+    : 100;
+  const overallOk = total > 0 && correct * 10 >= total * 9;
+  const allergenOk = allergenTotalSafe === 0 || allergenCorrectSafe >= allergenTotalSafe;
+  return { passed: overallOk && allergenOk, overallPct, allergenPct };
+}
+
 // The login page holds no dataset text: no dish names, no one-liners, no drop
 // lines, no allergen vocabulary, no service steps. Only config metadata.
-function mfgLoginPage(showError) {
+const MFG_ERRORS = {
+  "1": "That team password is not correct. Try again.",
+  pin: "That PIN does not match this name. Use your 4-digit PIN, or ask the manager to reset it.",
+  fields: "Enter your full name and a 4-digit PIN.",
+  role: "Choose a role from the list.",
+};
+
+function mfgLoginPage(errorCode) {
   const name = escapeHtml(MFG_CONFIG.displayName);
   const subtitle = escapeHtml(MFG_CONFIG.subtitle);
-  const errorNote = showError
-    ? '<p class="err" role="alert">That password is not correct. Try again.</p>'
+  const errorNote = errorCode && MFG_ERRORS[errorCode]
+    ? `<p class="err" role="alert">${MFG_ERRORS[errorCode]}</p>`
     : "";
   return `<!DOCTYPE html>
 <html lang="en">
@@ -201,30 +318,54 @@ function mfgLoginPage(showError) {
   :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --accent:#eab308; --red:#ef4444; }
   * { box-sizing:border-box; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color:transparent; }
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); color:var(--text); padding:14px; }
-  .login-card { width:100%; max-width:380px; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:26px 22px; }
+  .login-card { width:100%; max-width:400px; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:26px 22px; }
   .eyebrow { text-transform:uppercase; letter-spacing:0.08em; font-size:0.72rem; font-weight:700; color:var(--muted); margin:0 0 6px; }
   h1 { margin:0 0 6px; font-size:1.3rem; color:var(--accent); }
-  .conf { color:var(--muted); font-size:0.85rem; line-height:1.5; margin:0 0 20px; }
+  .conf { color:var(--muted); font-size:0.85rem; line-height:1.5; margin:0 0 18px; }
+  .field { margin-bottom:14px; }
   label { display:block; font-size:0.8rem; font-weight:700; color:var(--muted); margin-bottom:6px; }
-  input[type=password] { width:100%; min-height:48px; padding:12px 14px; border-radius:8px; border:1px solid var(--border); background:#0f172a; color:var(--text); font-size:1rem; }
-  input[type=password]:focus { outline:none; border-color:var(--accent); }
-  button { width:100%; min-height:48px; margin-top:14px; padding:13px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#000; font-weight:700; font-size:0.95rem; cursor:pointer; }
-  .err { margin:14px 0 0; padding:10px 12px; border-radius:8px; background:rgba(239,68,68,0.18); border-left:4px solid var(--red); color:#fecaca; font-size:0.85rem; }
-  .tiny-note { color:var(--muted); font-size:0.75rem; text-align:center; margin:18px 0 0; }
+  input, select { width:100%; min-height:48px; padding:12px 14px; border-radius:8px; border:1px solid var(--border); background:#0f172a; color:var(--text); font-size:1rem; }
+  input:focus, select:focus { outline:none; border-color:var(--accent); }
+  button { width:100%; min-height:48px; margin-top:6px; padding:13px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#000; font-weight:700; font-size:0.95rem; cursor:pointer; }
+  .err { margin:0 0 14px; padding:10px 12px; border-radius:8px; background:rgba(239,68,68,0.18); border-left:4px solid var(--red); color:#fecaca; font-size:0.85rem; }
+  .tiny-note { color:var(--muted); font-size:0.75rem; text-align:center; margin:18px 0 0; line-height:1.5; }
 </style>
 </head>
 <body>
 <main class="login-card">
   <p class="eyebrow">${subtitle}</p>
   <h1>${name}</h1>
-  <p class="conf">Private study aid. Enter the team password to open the menu database, the quiz, and the service steps.</p>
+  <p class="conf">Private front-of-house study tool. It holds menu study notes only: no back-of-house recipes and no vendor data.</p>
+  ${errorNote}
   <form method="post" action="/mfg/login">
-    <label for="password">Password</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    <div class="field">
+      <label for="password">Team password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    </div>
+    <div class="field">
+      <label for="name">Full name</label>
+      <input id="name" name="name" type="text" autocomplete="name" required>
+    </div>
+    <div class="field">
+      <label for="employee_id">Employee ID (optional)</label>
+      <input id="employee_id" name="employee_id" type="text" autocomplete="off" inputmode="text">
+    </div>
+    <div class="field">
+      <label for="pin">4-digit PIN</label>
+      <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
+    </div>
+    <div class="field">
+      <label for="role">Role</label>
+      <select id="role" name="role" required>
+        <option value="captain">Captain / Server</option>
+        <option value="runner">Food Runner / Backwaiter</option>
+        <option value="bartender">Bartender</option>
+        <option value="host">Host</option>
+      </select>
+    </div>
     <button type="submit">Unlock</button>
   </form>
-  ${errorNote}
-  <p class="tiny-note">Unlisted. Not indexed. Not linked from the site.</p>
+  <p class="tiny-note">Unlisted. Not indexed. Not linked from the site.<br>Your PIN is stored only as a keyed hash.</p>
 </main>
 </body>
 </html>`;
@@ -277,28 +418,76 @@ async function handleMfg(request, env) {
   }
 
   if (method === "POST" && pathname === `${MFG_PREFIX}/login`) {
-    let password = "";
+    let form = null;
     try {
-      const form = await request.formData();
-      const field = form.get("password");
-      if (typeof field === "string") password = field;
+      form = await request.formData();
     } catch {
-      password = "";
+      form = null;
     }
+    const field = (key) => {
+      const value = form ? form.get(key) : null;
+      return typeof value === "string" ? value.trim() : "";
+    };
+    const password = form ? String(form.get("password") || "") : "";
+    const staffName = field("name");
+    const employeeId = field("employee_id");
+    const pin = field("pin");
+    const requestedRole = field("role");
+    const nameNorm = mfgNameNorm(staffName);
+    const role = MFG_ROLES.includes(requestedRole) ? requestedRole : "";
+
+    const fail = (code) => new Response(null, {
+      status: 303,
+      headers: mfgNoStoreHeaders({ Location: `${MFG_PREFIX}?error=${code}` }),
+    });
+
     const secret = mfgSecret(env);
-    if (secret && password.length > 0 && mfgSafeEqual(password, secret)) {
-      const session = await mfgSessionCookieValue(secret);
-      return new Response(null, {
-        status: 303,
-        headers: mfgNoStoreHeaders({
-          Location: "/mfg",
-          "Set-Cookie": mfgSessionCookie(session, MFG_MAX_AGE),
-        }),
-      });
+    if (!secret) return fail("1");
+    if (!mfgSafeEqual(password, secret)) return fail("1");
+    if (!nameNorm || nameNorm.length > 80) return fail("fields");
+    if (!/^\d{4}$/.test(pin)) return fail("fields");
+    if (!role) return fail("role");
+
+    const now = Math.floor(Date.now() / 1000);
+    const pinHash = await mfgPinHash(secret, nameNorm, pin);
+    let staffId = "";
+
+    const existing = await mfgStaffByName(env, nameNorm);
+    if (existing) {
+      const stored = typeof existing.pin_hash === "string" ? existing.pin_hash : "";
+      if (!stored || !mfgSafeEqual(pinHash, stored)) return fail("pin");
+      staffId = String(existing.id || "");
+      if (!staffId) return fail("1");
+      const nextEmployee = employeeId || String(existing.employee_id || "");
+      await mfgDbRun(
+        env,
+        "UPDATE staff SET role = ?1, employee_id = ?2, last_seen_at = ?3 WHERE id = ?4",
+        [role, nextEmployee, now, staffId]
+      );
+    } else if (mfgDb(env)) {
+      staffId = crypto.randomUUID();
+      const inserted = await mfgDbRun(
+        env,
+        "INSERT INTO staff (id, name, name_norm, employee_id, pin_hash, role, acknowledged_version, acknowledged_at, verified_by, verified_at, created_at, last_seen_at) " +
+          "VALUES (?1, ?2, ?3, ?4, ?5, ?6, '', NULL, '', NULL, ?7, ?8)",
+        [staffId, staffName, nameNorm, employeeId, pinHash, role, now, now]
+      );
+      if (!inserted) return fail("1");
+    } else {
+      // No D1 binding: localStorage-only mode. The id is stable per name so the
+      // browser keeps one identity, and the page falls back to its own store.
+      const digest = await crypto.subtle.digest("SHA-256", MFG_TEXT_ENCODER.encode(`local:${nameNorm}`));
+      staffId = "local-" + Array.from(new Uint8Array(digest)).slice(0, 8)
+        .map((byte) => byte.toString(16).padStart(2, "0")).join("");
     }
+
+    const session = await mfgSessionCookieValue(secret, staffId, role, "0");
     return new Response(null, {
       status: 303,
-      headers: mfgNoStoreHeaders({ Location: "/mfg?error=1" }),
+      headers: mfgNoStoreHeaders({
+        Location: "/mfg",
+        "Set-Cookie": mfgSessionCookie(session, MFG_MAX_AGE),
+      }),
     });
   }
 
@@ -310,6 +499,146 @@ async function handleMfg(request, env) {
         "Set-Cookie": mfgExpiredCookie(),
       }),
     });
+  }
+
+  // ------------------------------------------------------------------ staff API
+  const apiPath = pathname.startsWith(`${MFG_PREFIX}/api/`)
+    ? pathname.slice(`${MFG_PREFIX}/api/`.length)
+    : "";
+  if (pathname === `${MFG_PREFIX}/me` || apiPath) {
+    const session = await mfgReadSession(request, env);
+    if (!session) return mfgJson(401, { error: "locked" });
+
+    if (pathname === `${MFG_PREFIX}/me` && method === "GET") {
+      const row = await mfgStaffById(env, session.staffId);
+      return mfgJson(200, {
+        staffId: session.staffId,
+        name: row ? String(row.name || "") : "",
+        employeeId: row ? String(row.employee_id || "") : "",
+        role: session.role,
+        isAdmin: session.isAdmin === "1",
+        acknowledgedVersion: row ? String(row.acknowledged_version || "") : "",
+        menuVersion: MFG_CONFIG.updated,
+        verifiedBy: row ? String(row.verified_by || "") : "",
+        verifiedAt: row && row.verified_at ? row.verified_at : null,
+      });
+    }
+
+    if (apiPath === "acknowledge" && method === "POST") {
+      const now = Math.floor(Date.now() / 1000);
+      const saved = await mfgDbRun(
+        env,
+        "UPDATE staff SET acknowledged_version = ?1, acknowledged_at = ?2, last_seen_at = ?3 WHERE id = ?4",
+        [MFG_CONFIG.updated, now, now, session.staffId]
+      );
+      return mfgJson(200, {
+        ok: true,
+        acknowledgedVersion: MFG_CONFIG.updated,
+        acknowledgedAt: now,
+        persisted: saved,
+      });
+    }
+
+    if (apiPath === "attempt" && method === "POST") {
+      const body = await mfgJsonBody(request);
+      const questionId = body && typeof body.questionId === "string" ? body.questionId.slice(0, 160) : "";
+      if (!questionId) return mfgJson(400, { error: "bad_request" });
+      const now = Math.floor(Date.now() / 1000);
+      const text = (value, max) => (typeof value === "string" ? value.slice(0, max) : "");
+      const logged = await mfgDbRun(
+        env,
+        "INSERT INTO attempts (staff_id, question_id, kind, section, dish_name, is_allergen, is_correct, chosen_text, menu_version, created_at) " +
+          "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        [
+          session.staffId,
+          questionId,
+          text(body.kind, 40) || "unknown",
+          text(body.section, 60) || null,
+          text(body.dishName, 120) || null,
+          body.isAllergen ? 1 : 0,
+          body.isCorrect ? 1 : 0,
+          text(body.chosenText, 240),
+          MFG_CONFIG.updated,
+          now,
+        ]
+      );
+      await mfgDbRun(env, "UPDATE staff SET last_seen_at = ?1 WHERE id = ?2", [now, session.staffId]);
+      return mfgJson(200, { ok: true, logged });
+    }
+
+    if (apiPath === "exam" && method === "POST") {
+      const body = await mfgJsonBody(request);
+      const attestationName = body && typeof body.attestationName === "string"
+        ? body.attestationName.trim().slice(0, 120)
+        : "";
+      if (!attestationName) return mfgJson(400, { error: "attestation" });
+      const total = mfgClampInt(body.totalQuestions, 0, 200);
+      if (!total) return mfgJson(400, { error: "bad_request" });
+      const correct = mfgClampInt(body.correctCount, 0, total);
+      const allergenTotal = mfgClampInt(body.allergenTotal, 0, total);
+      const allergenCorrect = mfgClampInt(body.allergenCorrect, 0, allergenTotal);
+      const durationSec = mfgClampInt(body.durationSec, 0, 4 * 3600);
+      const role = MFG_ROLES.includes(body.role) ? body.role : session.role;
+      const verdict = mfgExamVerdict(correct, total, allergenCorrect, allergenTotal);
+      const breakdown = body.breakdown && typeof body.breakdown === "object" ? body.breakdown : {};
+      const now = Math.floor(Date.now() / 1000);
+      const id = crypto.randomUUID();
+      const saved = await mfgDbRun(
+        env,
+        "INSERT INTO exam_runs (id, staff_id, role, menu_version, total_questions, correct_count, allergen_total, allergen_correct, passed, duration_sec, attestation_name, attested_at, breakdown_json, created_at) " +
+          "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+        [
+          id,
+          session.staffId,
+          role,
+          MFG_CONFIG.updated,
+          total,
+          correct,
+          allergenTotal,
+          allergenCorrect,
+          verdict.passed ? 1 : 0,
+          durationSec,
+          attestationName,
+          now,
+          JSON.stringify(breakdown).slice(0, 20000),
+          now,
+        ]
+      );
+      return mfgJson(200, {
+        id,
+        staffId: session.staffId,
+        role,
+        menuVersion: MFG_CONFIG.updated,
+        totalQuestions: total,
+        correctCount: correct,
+        allergenTotal,
+        allergenCorrect,
+        passed: verdict.passed,
+        overallPct: verdict.overallPct,
+        allergenPct: verdict.allergenPct,
+        durationSec,
+        attestationName,
+        attestedAt: now,
+        breakdown,
+        persisted: saved,
+      });
+    }
+
+    if (apiPath === "my-exams" && method === "GET") {
+      const db = mfgDb(env);
+      if (!db) return mfgJson(200, { exams: [] });
+      try {
+        const rows = await db
+          .prepare("SELECT * FROM exam_runs WHERE staff_id = ?1 ORDER BY created_at DESC LIMIT 50")
+          .bind(session.staffId)
+          .all();
+        return mfgJson(200, { exams: (rows && rows.results) || [] });
+      } catch {
+        return mfgJson(200, { exams: [] });
+      }
+    }
+
+    return mfgJson(405, { error: "method_not_allowed" });
   }
 
   if (method === "GET" && wantsJson) {
@@ -348,8 +677,8 @@ async function handleMfg(request, env) {
       out.headers.set("X-Frame-Options", "DENY");
       return out;
     }
-    const showError = new URL(request.url).searchParams.get("error") === "1";
-    return new Response(mfgLoginPage(showError), {
+    const errorCode = new URL(request.url).searchParams.get("error") || "";
+    return new Response(mfgLoginPage(errorCode), {
       status: 200,
       headers: mfgNoStoreHeaders({ "Content-Type": "text/html; charset=utf-8" }),
     });

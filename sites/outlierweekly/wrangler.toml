@@ -14,3 +14,12 @@ directory = "./public"
 binding = "ASSETS"
 run_worker_first = true
 not_found_handling = "404-page"
+
+# D1 (MFG training, Phase 1). Uncomment the block after you run:
+#   wrangler d1 create mfg-training
+# and paste the database_id it prints. Until then the worker runs in
+# localStorage-only mode: login and exams work, nothing is persisted.
+# [[d1_databases]]
+# binding = "MFG_DB"
+# database_name = "mfg-training"
+# database_id = "<paste the id from wrangler d1 create mfg-training>"
