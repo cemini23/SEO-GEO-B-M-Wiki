@@ -26,7 +26,9 @@
   h2 { color: var(--accent); font-size: 1.05rem; margin: 0 0 10px; }
   .tabs { display: flex; min-width: 0; max-width: 100%; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .tabs::-webkit-scrollbar { display: none; }
-  button, select, input { font-size: 0.88rem; }
+  button, input { font-size: 0.88rem; }
+  /* One rem keeps mobile Safari from zooming the picker on focus. */
+  select { font-size: 1rem; }
   button, select {
     background: var(--card); color: var(--text); border: 1px solid var(--border);
     padding: 10px 13px; border-radius: 8px; cursor: pointer; font-weight: 600;
@@ -103,12 +105,26 @@
   .grade-row button { flex: 1 1 140px; }
   .ok { color: var(--green); }
   .bad { color: var(--red); }
+  /* Pronunciation: a visible phonetic pill, plus a small speaker button. */
+  .pron-pill { display: inline-block; margin-left: 8px; padding: 2px 9px; border-radius: 99px; background: var(--chip); color: var(--chip-text); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; vertical-align: middle; overflow-wrap: anywhere; }
+  .speak-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0; margin-left: 6px; border-radius: 99px; background: #0f172a; border: 1px solid var(--border); color: var(--accent); font-size: 0.95rem; line-height: 1; vertical-align: middle; }
+  .speak-btn:hover { border-color: var(--accent); }
+  .speak-btn.speaking { background: var(--accent); color: #000; border-color: var(--accent); }
+  /* Touch targets: the speaker and the expired-session link must clear 44px. */
+  @media (pointer: coarse) {
+    .speak-btn { min-width: 44px; min-height: 44px; }
+  }
+  #expired a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .card-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .dcard-title { color: var(--accent); font-size: 1rem; font-weight: 700; }
   @media (max-width: 480px) {
     body { padding: 12px; }
     h1 { font-size: 1.15rem; }
     .card { padding: 14px; }
     .db-grid { grid-template-columns: 1fr; }
     .grade-row button { flex: 1 1 100%; }
+    .pron-pill { margin-left: 0; }
   }
 </style>
 </head>
@@ -155,7 +171,7 @@
     </div>
 
     <section id="db-view">
-      <input type="text" id="db-search" class="search-input" placeholder="Search dish, ingredient, or note…" autocomplete="off">
+      <input type="text" id="db-search" class="search-input" placeholder="Search dish, ingredient, or note…" autocomplete="off" aria-label="Search menu items">
       <div class="pill-row" id="db-pills"></div>
       <div class="db-grid" id="db-list"></div>
       <p class="muted small" id="db-count"></p>
@@ -183,12 +199,12 @@
     </section>
 
     <section id="flash-view" hidden>
-      <div class="card flash-card" id="flash-card">
+      <div class="card flash-card" id="flash-card" role="button" tabindex="0" aria-label="Flashcard. Activate to flip.">
         <div class="badge" id="fc-section">Section</div>
         <div class="kicker" id="fc-kicker">Flashcard</div>
         <div class="flash-front" id="fc-front">—</div>
         <div class="flash-back" id="fc-back"></div>
-        <p class="muted small" style="margin-top:14px;">Tap the card or press <b>Space</b> to flip. <span id="fc-pos">1 / 1</span> · Mastered: <b id="fc-mastered">0</b></p>
+        <p class="muted small" style="margin-top:14px;">Tap the card or press <b>Space</b> to flip. <span id="fc-pos">0 of 0 cards</span> · Mastered: <b id="fc-mastered">0</b></p>
       </div>
       <div class="grade-row">
         <button type="button" id="fc-nailed">Covered the details</button>
@@ -198,12 +214,18 @@
         <button type="button" id="fc-prev">← Prev card</button>
         <button type="button" id="fc-next">Next card →</button>
       </div>
+      <div class="grade-row">
+        <button type="button" id="fc-reset" hidden>Reset mastered</button>
+      </div>
     </section>
 
     <section id="missed-view" hidden>
       <div class="card">
         <h2>Questions you missed</h2>
-        <p class="muted small">Opening this tab clears your saved answers for these questions so you can answer them again.</p>
+        <p class="muted small">These stay here until you answer them correctly. Retry only when you are ready.</p>
+        <div class="grade-row" style="justify-content:flex-start;margin:0 0 12px;">
+          <button type="button" id="missed-retry" hidden>Retry missed questions</button>
+        </div>
         <div id="missed-list"></div>
       </div>
     </section>
@@ -278,6 +300,39 @@
   var trim = function (value) {
     return typeof value === "string" ? value.trim() : "";
   };
+  // ------------------------------------------------------------ deterministic
+  // Question ids, prompts, options and the correct answer must be identical on
+  // every load, so a saved answer always refers to the same question.
+  function fnv1a(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i += 1) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    h ^= h >>> 16; h = Math.imul(h, 2246822507);
+    h ^= h >>> 13; h = Math.imul(h, 3266489909);
+    h ^= h >>> 16;
+    return h >>> 0;
+  }
+  function mulberry32(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function seededShuffle(list, rng) {
+    var out = list.slice();
+    for (var i = out.length - 1; i > 0; i -= 1) {
+      var j = Math.floor(rng() * (i + 1));
+      var t = out[i]; out[i] = out[j]; out[j] = t;
+    }
+    return out;
+  }
+  function rngFor(key) { return mulberry32(fnv1a(String(key))); }
+
   function shuffle(list) {
     var out = list.slice();
     for (var i = out.length - 1; i > 0; i -= 1) {
@@ -289,6 +344,149 @@
     return out;
   }
   function $(id) { return document.getElementById(id); }
+
+  // ------------------------------------------------------------ pronunciation
+  // phonetic: what a server says out loud. speakText: what the voice reads.
+  // match: tested against the item name, first hit wins.
+  var PRONUNCIATIONS = [
+    { match: /tortellini/i, term: "Tortellini", phonetic: "tor-teh-LEE-nee", lang: "it-IT" },
+    { match: /stracciatella|sorrentino/i, term: "Stracciatella", phonetic: "straht-chah-TELL-ah", lang: "it-IT" },
+    { match: /calamari/i, term: "Calamari Fritti", phonetic: "kah-lah-MAH-ree FREE-tee", lang: "it-IT" },
+    { match: /zucchini fritti/i, term: "Zucchini Fritti", phonetic: "zoo-KEE-nee FREE-tee", lang: "it-IT" },
+    { match: /tuna crudo/i, term: "Crudo, Tonnato", phonetic: "KROO-doh, toh-NAH-toh", speakText: "Tuna crudo, salsa tonnato", lang: "it-IT" },
+    { match: /prosciutto/i, term: "Prosciutto", phonetic: "proh-SHOO-toh", lang: "it-IT" },
+    { match: /mozzarella/i, term: "Mozzarella", phonetic: "moht-sah-RELL-ah", lang: "it-IT" },
+    { match: /radicchio/i, term: "Radicchio, Cipollini", phonetic: "rah-DEE-kee-oh, chee-poh-LEE-nee", speakText: "Radicchio, cipollini", lang: "it-IT" },
+    { match: /gorgonzola/i, term: "Gorgonzola", phonetic: "gor-gon-DZOH-lah", lang: "it-IT" },
+    { match: /fusilli/i, term: "Fusilli Bolognese", phonetic: "foo-ZEE-lee boh-loh-NYEH-zeh", lang: "it-IT" },
+    { match: /cavatelli/i, term: "Cavatelli, Rabe", phonetic: "kah-vah-TELL-ee, RAH-beh", speakText: "Cavatelli, sausage e rabe", lang: "it-IT" },
+    { match: /linguini/i, term: "Linguini, Vongole", phonetic: "lin-GWEE-nee, VON-goh-leh", speakText: "Linguini con vongole", lang: "it-IT" },
+    { match: /pomodoro/i, term: "Pomodoro", phonetic: "poh-moh-DOH-roh", lang: "it-IT" },
+    { match: /capellini/i, term: "Capellini", phonetic: "kah-peh-LEE-nee", lang: "it-IT" },
+    { match: /fettuccine|funghi/i, term: "Fettuccine Funghi", phonetic: "fet-too-CHEE-neh FOON-ghee", lang: "it-IT" },
+    { match: /milanese/i, term: "Milanese", phonetic: "mee-lah-NEH-zeh", lang: "it-IT" },
+    { match: /toscana/i, term: "Toscana", phonetic: "toh-SKAH-nah", lang: "it-IT" },
+    { match: /fra diavolo/i, term: "Fra Diavolo", phonetic: "frah dee-AH-voh-loh", lang: "it-IT" },
+    { match: /branzino/i, term: "Branzino", phonetic: "brahn-DZEE-noh", lang: "it-IT" },
+    { match: /dover sole|marsala/i, term: "Marsala", phonetic: "mar-SAH-lah", lang: "it-IT" },
+    { match: /balsamico/i, term: "Balsamico", phonetic: "bal-sah-MEE-koh", lang: "it-IT" },
+    { match: /saltimbocca/i, term: "Saltimbocca", phonetic: "sal-teem-BOH-kah", lang: "it-IT" },
+    { match: /scottadito/i, term: "Scottadito", phonetic: "SKOH-tah-DEE-toh", lang: "it-IT" },
+    { match: /tagliata/i, term: "Tagliata", phonetic: "tah-LYAH-tah", lang: "it-IT" },
+    { match: /filet al barolo|barolo/i, term: "Filet al Barolo", phonetic: "fee-LEH al bah-ROH-loh", lang: "it-IT" },
+    { match: /broccolini/i, term: "Broccolini Basilico", phonetic: "broh-koh-LEE-nee bah-ZEE-lee-koh", lang: "it-IT" },
+    { match: /artichokes/i, term: "Colatura di Alici", phonetic: "koh-lah-TOO-rah dee ah-LEE-chee", lang: "it-IT" },
+    { match: /tiramis/i, term: "Tiramisù", phonetic: "tee-rah-mee-SOO", lang: "it-IT" },
+    { match: /budino/i, term: "Budino", phonetic: "boo-DEE-noh", lang: "it-IT" },
+    { match: /negroni/i, term: "Negroni", phonetic: "neh-GROH-nee", lang: "it-IT" },
+    { match: /limonata|mojito/i, term: "Mojito Limonata", phonetic: "moh-HEE-toh lee-moh-NAH-tah", lang: "it-IT" },
+    { match: /shakerato/i, term: "Shakerato", phonetic: "shah-keh-RAH-toh", lang: "it-IT" },
+    { match: /dolcetto/i, term: "Dolcetto", phonetic: "dol-CHET-toh", lang: "it-IT" },
+    { match: /chianti/i, term: "Chianti Classico", phonetic: "kee-AHN-tee KLAH-see-koh", lang: "it-IT" },
+    { match: /barbaresco/i, term: "Barbaresco", phonetic: "bar-bah-RESS-koh", lang: "it-IT" },
+    { match: /amarone/i, term: "Amarone", phonetic: "ah-mah-ROH-neh", lang: "it-IT" },
+    { match: /gavi/i, term: "Gavi di Gavi", phonetic: "GAH-vee dee GAH-vee", lang: "it-IT" },
+    { match: /sancerre/i, term: "Sancerre", phonetic: "san-SEHR", lang: "fr-FR" },
+    { match: /soave/i, term: "Soave Classico", phonetic: "soh-AH-veh KLAH-see-koh", lang: "it-IT" },
+    { match: /chablis/i, term: "Chablis", phonetic: "shah-BLEE", lang: "fr-FR" },
+    { match: /friulano/i, term: "Friulano", phonetic: "free-oo-LAH-noh", lang: "it-IT" },
+    { match: /prosecco/i, term: "Prosecco", phonetic: "proh-SEK-koh", lang: "it-IT" },
+    { match: /billecart/i, term: "Billecart-Salmon", phonetic: "bee-yuh-KAR sal-MOHN", lang: "fr-FR" },
+    { match: /moscato/i, term: "Moscato d'Asti", phonetic: "moh-SKAH-toh DAH-stee", lang: "it-IT" },
+    { match: /carpano/i, term: "Carpano Antica", phonetic: "kar-PAH-noh AHN-tee-kah", lang: "it-IT" },
+    { match: /cocchi americano|americano/i, term: "Cocchi Americano", phonetic: "KOH-kee ah-meh-ree-KAH-noh", lang: "it-IT" },
+    { match: /chinato/i, term: "Barolo Chinato", phonetic: "bah-ROH-loh kee-NAH-toh", lang: "it-IT" },
+    { match: /italicus/i, term: "Italicus", phonetic: "ee-TAH-lee-koos", lang: "it-IT" },
+    { match: /lillet/i, term: "Lillet Blanc", phonetic: "lee-LAY BLAHN", lang: "fr-FR" },
+    { match: /luxardo/i, term: "Luxardo Maraschino", phonetic: "look-SAR-doh mah-rah-SKEE-noh", lang: "it-IT" },
+    { match: /mandarine/i, term: "Mandarine Napoléon", phonetic: "mahn-dah-REEN nah-poh-lay-OHN", lang: "fr-FR" },
+    { match: /punt e mes/i, term: "Punt e Mes", phonetic: "POONT eh MEHSS", lang: "it-IT" },
+    { match: /gnocchi|agnoletti|agnolotti/i, term: "Agnolotti", phonetic: "ah-nyoh-LOT-tee", lang: "it-IT" },
+    { match: /amaro|aperol|aperitivo/i, term: "Aperitivo", phonetic: "ah-peh-ree-TEE-voh", lang: "it-IT" }
+  ];
+  var PRON_BY_TERM = {};
+  PRONUNCIATIONS.forEach(function (p) { PRON_BY_TERM[p.term] = p; });
+
+  function pronFor(name) {
+    var n = String(name || "");
+    for (var i = 0; i < PRONUNCIATIONS.length; i += 1) {
+      if (PRONUNCIATIONS[i].match.test(n)) return PRONUNCIATIONS[i];
+    }
+    return null;
+  }
+  function pronPill(name) {
+    var p = pronFor(name);
+    if (!p) return "";
+    return '<span class="pron-pill" title="Phonetic guide">' + esc(p.phonetic) + "</span>";
+  }
+  function pronButton(name) {
+    var p = pronFor(name);
+    if (!p) return "";
+    return '<button type="button" class="speak-btn" data-pron="' + esc(p.term) +
+      '" aria-label="Listen: ' + esc(p.term) + ' pronunciation" title="Listen">&#128266;</button>';
+  }
+
+  // Optional recorded clips: set this to a folder of /<slug>.mp3 files to prefer
+  // real audio over the browser voice. Empty means speech only.
+  var AUDIO_BASE = "";
+  var speakingTerm = null;
+
+  function speakTerm(term) {
+    var p = PRON_BY_TERM[term];
+    if (!p) return;
+    if (speakingTerm === term) { stopSpeaking(); return; }
+    stopSpeaking();
+    if (AUDIO_BASE) {
+      try {
+        var slug = term.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        var audio = new Audio(AUDIO_BASE + slug + ".mp3");
+        speakingTerm = term;
+        markSpeaking();
+        audio.onended = function () { clearSpeaking(term); };
+        audio.onerror = function () { clearSpeaking(term); speakWithBrowser(p); };
+        audio.play().catch(function () { clearSpeaking(term); speakWithBrowser(p); });
+        return;
+      } catch (err) { /* fall through to speech */ }
+    }
+    speakWithBrowser(p);
+  }
+  function speakWithBrowser(p) {
+    if (!("speechSynthesis" in window) || typeof window.SpeechSynthesisUtterance !== "function") return;
+    try {
+      var utter = new SpeechSynthesisUtterance(p.speakText || p.term);
+      utter.lang = p.lang || "it-IT";
+      utter.rate = 0.88;
+      var voices = window.speechSynthesis.getVoices() || [];
+      var want = (p.lang || "it-IT").slice(0, 2).toLowerCase();
+      var voice = voices.filter(function (v) { return String(v.lang || "").toLowerCase().slice(0, 2) === want; })[0];
+      if (voice) utter.voice = voice;
+      speakingTerm = p.term;
+      markSpeaking();
+      utter.onend = function () { clearSpeaking(p.term); };
+      utter.onerror = function () { clearSpeaking(p.term); };
+      window.speechSynthesis.speak(utter);
+    } catch (err) { clearSpeaking(p.term); }
+  }
+  function stopSpeaking() {
+    if ("speechSynthesis" in window && window.speechSynthesis.cancel) {
+      try { window.speechSynthesis.cancel(); } catch (err) { /* ignore */ }
+    }
+    clearSpeaking(speakingTerm);
+  }
+  function markSpeaking() {
+    Array.prototype.forEach.call(document.querySelectorAll(".speak-btn"), function (b) {
+      b.classList.toggle("speaking", b.getAttribute("data-pron") === speakingTerm);
+      b.setAttribute("aria-pressed", b.getAttribute("data-pron") === speakingTerm ? "true" : "false");
+    });
+  }
+  function clearSpeaking(term) {
+    if (term && speakingTerm && speakingTerm !== term) return;
+    speakingTerm = null;
+    Array.prototype.forEach.call(document.querySelectorAll(".speak-btn.speaking"), function (b) {
+      b.classList.remove("speaking");
+      b.setAttribute("aria-pressed", "false");
+    });
+  }
 
   // ---------------------------------------------------------------- storage
   function loadState() {
@@ -352,8 +550,6 @@
     return (dish.allergens || []).some(function (a) { return /shellfish|mollusk/i.test(a); });
   }
   function safeFlags(dish) {
-    // An unconfirmed allergen line is not a safety claim.
-    if (dish.allergenTentative) return ["Confirm"];
     var flags = [];
     if (!has(dish, "Gluten")) flags.push("GF");
     if (!has(dish, "Dairy")) flags.push("DF");
@@ -382,9 +578,6 @@
     var out = [];
     raw.forEach(function (tok) {
       if (tok.length < 4 || STOP_WORDS[tok]) return;
-      // Plural and singular are the same word for matching ("meatballs" / "meatball").
-      // Only strip a real plural ending: "fries"→"fry", "tomatoes"→"tomato",
-      // "cheeses"→"cheese". A bare /(es|s)$/ turned "fries" into "frie".
       var stem = tok;
       if (tok.length > 4 && /ies$/.test(tok)) stem = tok.slice(0, -3) + "y";
       else if (/(oes|ches|shes|sses|xes|zes)$/.test(tok)) stem = tok.slice(0, -2);
@@ -428,13 +621,7 @@
     });
     var ranked = unique.map(function (text, index) {
       var scored = nearMissScore(text, correctText, prompt || "");
-      return {
-        text: text,
-        score: scored.score,
-        sharedAnswer: scored.sharedAnswer,
-        sharedPrompt: scored.sharedPrompt,
-        index: index
-      };
+      return { text: text, score: scored.score, sharedAnswer: scored.sharedAnswer, sharedPrompt: scored.sharedPrompt, index: index };
     });
     ranked.sort(function (a, b) {
       if (b.score !== a.score) return b.score - a.score;
@@ -442,31 +629,55 @@
       if (b.sharedPrompt !== a.sharedPrompt) return b.sharedPrompt - a.sharedPrompt;
       return a.index - b.index;
     });
-    // Near-misses sort first. Fewer than 3 of them: fill from the rest of the pool.
     var near = ranked.filter(function (row) { return row.score > 0; });
     var chosen = near.length >= count ? near.slice(0, count) : ranked.slice(0, count);
     return chosen.map(function (row) { return row.text; });
   }
-  // Split a description into its component phrases. Used to ask which detail
-  // belongs to a dish, instead of demanding the packet sentence word for word.
-  function segments(text) {
-    return String(text || "")
-      .split(/[,;]/)
-      .map(function (s) { return s.replace(/^[^A-Za-z0-9]+/, "").replace(/[^A-Za-z0-9)]+$/, "").trim(); })
-      .filter(function (s) {
-        if (s.length < 6 || s.length > 60) return false;
-        if (/[()]/.test(s)) return false;                                  // stage directions
-        if (/^(show|announce|say|offer|finish|slices?)\b/i.test(s)) return false;
-        return true;
-      });
+
+  // Split a list on top-level commas/semicolons only (commas inside parentheses
+  // belong to the phrase). Ingredient mode keeps short and parenthetical items;
+  // prose mode (one-liners, drop lines) keeps the stage-direction filter.
+  function splitTop(text) {
+    var out = [], cur = "", depth = 0;
+    String(text || "").split("").forEach(function (ch) {
+      if (ch === "(") depth += 1;
+      if (ch === ")") depth = Math.max(0, depth - 1);
+      if (ch === "," && depth === 0) { out.push(cur); cur = ""; return; }
+      if (ch === ";" && depth === 0) { out.push(cur); cur = ""; return; }
+      cur += ch;
+    });
+    out.push(cur);
+    return out;
+  }
+  function segments(text, mode) {
+    var out = [];
+    splitTop(text).forEach(function (raw) {
+      var s = String(raw || "").trim()
+        .replace(/^[^A-Za-z0-9(]+/, "")
+        .replace(/[^A-Za-z0-9)]+$/, "")
+        .trim();
+      if (!s) return;
+      if (mode === "ingredient") {
+        // Keep the ingredient, drop a trailing parenthetical ("Parmesan (24 mo)").
+        s = s.replace(/\s*\([^)]*\)\s*$/, "").trim();
+        if (s.length < 3 || s.length > 60) return;
+        if (/^[^A-Za-z]+$/.test(s)) return;
+        out.push(s);
+        return;
+      }
+      if (s.length < 6 || s.length > 60) return;
+      if (/[()]/.test(s)) return;
+      if (/^(show|announce|say|offer|finish|slices?)\b/i.test(s)) return;
+      out.push(s);
+    });
+    return out;
   }
   function keySegment(text) {
-    var parts = segments(text);
+    var parts = segments(text, "prose");
     if (!parts.length) return null;
     return parts.slice().sort(function (a, b) { return b.length - a.length; })[0];
   }
-  // Two options that differ only by a trailing qualifier ("120 Day Aged Pecorino"
-  // vs "120 day aged Pecorino Toscano") make a question unfair, not hard.
+  // Two options that differ only by a trailing qualifier make a question unfair.
   function tooSimilar(a, b) {
     var A = contentTokens(a), B = contentTokens(b);
     if (!A.length || !B.length) return false;
@@ -474,22 +685,31 @@
     B.forEach(function (t) { setB[t] = true; });
     var shared = A.filter(function (t) { return setB[t]; }).length;
     var union = new Set(A.concat(B)).size;
-    if (shared === Math.min(A.length, B.length)) return true;   // one is a subset of the other
+    if (shared === Math.min(A.length, B.length)) return true;
     return union > 0 && shared / union > 0.6;
+  }
+  function maskName(text, name) {
+    var out = String(text || "");
+    var words = String(name || "").split(/\s+/).filter(function (w) { return w.length >= 3; });
+    words.forEach(function (w) {
+      var re = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+      out = out.replace(re, "____");
+    });
+    return out;
   }
   function addQuestion(bank, spec) {
     var correct = trim(spec.correct);
     if (!spec.prompt || !correct) return;
     var decoys = pickDecoys(spec.pool || [], correct, 3, spec.prompt);
     if (decoys.length !== 3) return;
-    var options = shuffle([correct].concat(decoys));
-    for (var i = 0; i < options.length; i++) {
-      for (var j = i + 1; j < options.length; j++) {
+    var rng = rngFor(spec.id || spec.prompt);
+    var options = seededShuffle([correct].concat(decoys), rng);
+    for (var i = 0; i < options.length; i += 1) {
+      for (var j = i + 1; j < options.length; j += 1) {
         if (tooSimilar(options[i], options[j])) return;
       }
     }
-    var seenOpt = {};
-    var uniqueCount = 0;
+    var seenOpt = {}, uniqueCount = 0;
     options.forEach(function (opt) {
       if (seenOpt[opt]) return;
       seenOpt[opt] = true;
@@ -499,17 +719,10 @@
     var index = options.indexOf(correct);
     if (index < 0) return;
     bank.push({
-      id: spec.id,
-      kind: spec.kind,
-      kicker: spec.kicker,
-      section: spec.section || null,
-      dishName: spec.dishName || null,
-      prompt: spec.prompt,
-      options: options,
-      correctIndex: index,
-      correctText: correct,
-      explainKind: spec.explainKind || "dish",
-      stepsApproach: spec.stepsApproach || null
+      id: spec.id, kind: spec.kind, kicker: spec.kicker,
+      section: spec.section || null, dishName: spec.dishName || null,
+      prompt: spec.prompt, options: options, correctIndex: index, correctText: correct,
+      explainKind: spec.explainKind || "dish", stepsApproach: spec.stepsApproach || null
     });
   }
 
@@ -521,10 +734,9 @@
       if (!bySection[d.section]) bySection[d.section] = [];
       bySection[d.section].push(d);
     });
-
-    // Options stay inside the dish's own menu section. That is the honest test:
-    // a guest would never confuse a Dolci with a Secondi.
-    var allMods = data.dishes.map(function (d) { return trim(d.mods); });
+    var food = data.dishes.filter(function (d) { return !d.kind; });
+    var wines = data.dishes.filter(function (d) { return /^Wine/.test(d.section); });
+    var beerAndSpirits = data.dishes.filter(function (d) { return d.section === "Beer" || d.section === "Spirits"; });
 
     data.dishes.forEach(function (dish) {
       var section = bySection[dish.section] || [];
@@ -532,23 +744,21 @@
       var siblingNames = siblings.map(function (x) { return x.name; });
       var one = trim(dish.oneLiner);
       var drop = trim(dish.dropLine);
+      var nameRe = new RegExp(String(dish.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
 
       if (one) {
-        addQuestion(bank, {
-          id: "one:" + dish.name, kind: "one", kicker: "One-liner → dish", section: dish.section,
-          dishName: dish.name, prompt: one, correct: dish.name, pool: siblingNames
-        });
-        // Ask for a real detail, not the printed sentence: staff are expected to
-        // describe the dish in their own words.
+        var onePrompt = maskName(one, dish.name);
+        if (onePrompt.replace(/_/g, "").trim().length >= 12) {
+          addQuestion(bank, {
+            id: "one:" + dish.name, kind: "one", kicker: "One-liner → dish", section: dish.section,
+            dishName: dish.name, prompt: onePrompt, correct: dish.name, pool: siblingNames
+          });
+        }
         var oneDetail = keySegment(one);
-        if (oneDetail) {
+        if (oneDetail && !nameRe.test(oneDetail)) {
           var detailPool = [];
           siblings.forEach(function (other) {
-            segments(trim(other.oneLiner)).forEach(function (s) { detailPool.push(s); });
-          });
-          data.dishes.forEach(function (other) {
-            if (other.name === dish.name || other.section === dish.section) return;
-            segments(trim(other.oneLiner)).forEach(function (s) { detailPool.push(s); });
+            segments(trim(other.oneLiner), "prose").forEach(function (s) { detailPool.push(s); });
           });
           addQuestion(bank, {
             id: "detail:" + dish.name, kind: "detail", kicker: "Guest description", section: dish.section,
@@ -557,56 +767,51 @@
           });
         }
       }
+
       if (drop) {
-        // A drop line cannot identify one dish when two dishes share it, when it is
-        // the generic "tableside move" line, or when it just repeats the dish name.
         var dropOwners = 0;
-        data.dishes.forEach(function (other) {
-          if (trim(other.dropLine) === drop) dropOwners += 1;
-        });
+        data.dishes.forEach(function (other) { if (trim(other.dropLine) === drop) dropOwners += 1; });
         var dropBare = drop.toLowerCase().replace(/\.+$/g, "").trim();
-        var dropGeneric = dropBare === "tableside move";
+        var dropGeneric = /table\s*side\s*move/.test(dropBare);
         var dropIsName = dropBare === dish.name.toLowerCase().replace(/\.+$/g, "").trim();
         if (dropOwners < 2 && !dropGeneric && !dropIsName) {
-          addQuestion(bank, {
-            id: "drop:" + dish.name, kind: "drop", kicker: "Drop line → dish", section: dish.section,
-            dishName: dish.name, prompt: drop, correct: dish.name, pool: siblingNames
-          });
+          var dropPrompt = maskName(drop, dish.name);
+          if (dropPrompt.replace(/_/g, "").trim().length >= 12) {
+            addQuestion(bank, {
+              id: "drop:" + dish.name, kind: "drop", kicker: "Drop line → dish", section: dish.section,
+              dishName: dish.name, prompt: dropPrompt, correct: dish.name, pool: siblingNames
+            });
+          }
         }
-        // Same principle: ask which component to announce, not which sentence to recite.
-        // Skip the same ambiguous lines that the recognition question skips.
-        var dropDetail = dropGeneric || dropIsName ? null : keySegment(drop);
-        if (dropDetail) {
-          var dropPool = [];
-          siblings.forEach(function (other) {
-            segments(trim(other.dropLine)).forEach(function (s) { dropPool.push(s); });
-          });
-          data.dishes.forEach(function (other) {
-            if (other.name === dish.name || other.section === dish.section) return;
-            segments(trim(other.dropLine)).forEach(function (s) { dropPool.push(s); });
-          });
-          addQuestion(bank, {
-            id: "dropdetail:" + dish.name, kind: "dropdetail", kicker: "At the table", section: dish.section,
-            dishName: dish.name, prompt: "When you set down " + dish.name + ", which component do you announce?",
-            correct: dropDetail, pool: dropPool
-          });
+        if (!dropGeneric && !dropIsName) {
+          var dropDetail = keySegment(drop);
+          if (dropDetail && !nameRe.test(dropDetail)) {
+            var dropPool = [];
+            siblings.forEach(function (other) {
+              segments(trim(other.dropLine), "prose").forEach(function (s) { dropPool.push(s); });
+            });
+            addQuestion(bank, {
+              id: "dropdetail:" + dish.name, kind: "dropdetail", kicker: "At the table", section: dish.section,
+              dishName: dish.name, prompt: "When you set down " + dish.name + ", which component do you announce?",
+              correct: dropDetail, pool: dropPool
+            });
+          }
         }
       }
 
-      // Allergen checks: one "contains" and one "does not contain" per dish.
-      // Dishes flagged allergenTentative are skipped: their printed allergen
-      // line is unconfirmed, so a graded question would be unfair.
+      // Allergen checks.
+      var rngAllergy = rngFor("allergy:" + dish.name);
       var notInDish = data.allergens.filter(function (a) { return !has(dish, a); });
-      if (dish.allergens.length && !dish.allergenTentative) {
-        var yes = shuffle(dish.allergens)[0];
+      if (dish.allergens.length && notInDish.length >= 3) {
+        var yes = dish.allergens[Math.floor(rngAllergy() * dish.allergens.length)];
         addQuestion(bank, {
           id: "contains:" + dish.name + ":" + yes, kind: "contains", kicker: "Allergen check", section: dish.section,
           dishName: dish.name, prompt: "Which of these does " + dish.name + " contain?",
           correct: yes, pool: notInDish
         });
       }
-      if (dish.allergens.length >= 3 && notInDish.length && !dish.allergenTentative) {
-        var no = shuffle(notInDish)[0];
+      if (dish.allergens.length >= 3 && notInDish.length) {
+        var no = notInDish[Math.floor(rngAllergy() * notInDish.length)];
         addQuestion(bank, {
           id: "notcontains:" + dish.name + ":" + no, kind: "notcontains", kicker: "Allergen check", section: dish.section,
           dishName: dish.name, prompt: "Which of these does " + dish.name + " NOT contain?",
@@ -614,26 +819,33 @@
         });
       }
 
-      // Ingredient checks: one "is in" and one "is not in" per dish. Allergens
-      // and ingredients are the two areas the trainer tests hardest.
-      var ingSegs = segments(dish.ingredients);
+      // Ingredient checks, same section first, and nothing that is too close to
+      // an ingredient already in the dish.
+      var ingSegs = segments(dish.ingredients, "ingredient");
       if (ingSegs.length >= 4) {
-        var lower = function (x) { return String(x || "").toLowerCase(); };
-        var others = [];
-        data.dishes.forEach(function (other) {
-          if (other.name === dish.name) return;
-          segments(other.ingredients).forEach(function (s) {
-            if (!ingSegs.some(function (x) { return lower(x) === lower(s); })) others.push(s);
-          });
+        var rngIng = rngFor("ingredient:" + dish.name);
+        var siblingIngs = [];
+        siblings.forEach(function (other) {
+          segments(other.ingredients, "ingredient").forEach(function (s) { siblingIngs.push(s); });
         });
+        var wideIngs = [];
+        data.dishes.forEach(function (other) {
+          if (other.name === dish.name || other.section === dish.section) return;
+          segments(other.ingredients, "ingredient").forEach(function (s) { wideIngs.push(s); });
+        });
+        var usable = function (candidate) {
+          return !ingSegs.some(function (x) { return tooSimilar(candidate, x); });
+        };
+        var sectionPool = siblingIngs.filter(usable);
+        var others = sectionPool.length >= 3 ? sectionPool : siblingIngs.concat(wideIngs).filter(usable);
         if (others.length >= 3) {
-          var inIt = ingSegs[Math.floor(Math.random() * ingSegs.length)];
+          var inIt = ingSegs[Math.floor(rngIng() * ingSegs.length)];
           addQuestion(bank, {
             id: "ingredient:" + dish.name, kind: "ingredient", kicker: "Ingredient check", section: dish.section,
             dishName: dish.name, prompt: "Which of these is an ingredient in " + dish.name + "?",
             correct: inIt, pool: others
           });
-          var notIt = others[Math.floor(Math.random() * others.length)];
+          var notIt = others[Math.floor(rngIng() * others.length)];
           addQuestion(bank, {
             id: "notingredient:" + dish.name, kind: "notingredient", kicker: "Ingredient check", section: dish.section,
             dishName: dish.name, prompt: "Which of these is NOT an ingredient in " + dish.name + "?",
@@ -641,28 +853,20 @@
           });
         }
       }
-
-      // Modification check: only where the packet states a modification.
-      var mod = trim(dish.mods);
-      if (mod) {
-        var otherMods = data.dishes
-          .filter(function (x) { return x.name !== dish.name; })
-          .map(function (x) { return trim(x.mods); })
-          .concat(allMods);
-        addQuestion(bank, {
-          id: "mod:" + dish.name, kind: "mod", kicker: "Modification check", section: dish.section,
-          dishName: dish.name, prompt: "What modification does the packet allow for " + dish.name + "?",
-          correct: mod, pool: otherMods
-        });
-      }
     });
 
-    // Beverage tasting notes: wine, beer and spirits carry a description instead
-    // of an ingredient build.
+    // Beverage tasting notes. Sparse sections borrow peers so the filter always works.
     data.dishes.forEach(function (item) {
       var taste = trim(item.tasting);
       if (!taste) return;
       var peers = (bySection[item.section] || []).filter(function (x) { return x.name !== item.name; });
+      if (peers.length < 3) {
+        if (/^Wine/.test(item.section)) {
+          peers = wines.filter(function (x) { return x.name !== item.name; });
+        } else if (item.section === "Beer") {
+          peers = beerAndSpirits.filter(function (x) { return x.name !== item.name; });
+        }
+      }
       if (peers.length < 3) return;
       addQuestion(bank, {
         id: "taste:" + item.name, kind: "tasting", kicker: "Tasting note", section: item.section,
@@ -671,30 +875,27 @@
       });
     });
 
-    // Scenario: severe nut and shellfish allergy, which dish is safe as-is.
+    // Scenario: food only, never a drink or a tea.
     var risky = ["Tree Nuts"];
-    var unsafe = data.dishes.filter(function (d) {
+    var unsafe = food.filter(function (d) {
       return risky.some(function (a) { return has(d, a); }) || isShellfish(d);
     });
-    // A dish whose allergen line is unconfirmed is never offered as "safe as-is".
-    var safeDishes = data.dishes.filter(function (d) {
-      if (d.allergenTentative) return false;
+    var safeDishes = food.filter(function (d) {
       return !risky.some(function (a) { return has(d, a); }) && !isShellfish(d);
     });
     var unsafeNames = unsafe.map(function (d) { return d.name; });
-    var scenarioPicks = shuffle(safeDishes).slice(0, 6);
-    for (var s = 0; s < scenarioPicks.length; s += 1) {
-      if (!scenarioPicks.length || unsafeNames.length < 3) break;
-      var answer = scenarioPicks[s];
+    var scenarioPicks = seededShuffle(safeDishes, rngFor("scenario-order")).slice(0, 6);
+    scenarioPicks.forEach(function (answer) {
+      if (unsafeNames.length < 3) return;
       addQuestion(bank, {
         id: "scenario:" + answer.name, kind: "scenario", kicker: "Scenario check", section: answer.section,
         dishName: answer.name,
         prompt: "A guest has a severe tree-nut and shellfish allergy. Which of these is safe as-is, with no modification?",
         correct: answer.name, pool: unsafeNames
       });
-    }
+    });
 
-    // Steps of service are a checklist. Questions use the printed step text only.
+    // Steps of service.
     var approachLabels = [];
     var seenLabels = {};
     data.steps.forEach(function (approach) {
@@ -713,28 +914,23 @@
         addQuestion(bank, {
           id: "member:" + approach.approach + ":" + i, kind: "member", kicker: "Steps of service", section: null,
           prompt: "Which of these is part of the " + approach.approach + " checklist?",
-          correct: step, pool: foreign,
-          explainKind: "steps", stepsApproach: approach.approach
+          correct: step, pool: foreign, explainKind: "steps", stepsApproach: approach.approach
         });
       });
       foreign.forEach(function (step, i) {
         addQuestion(bank, {
           id: "notmember:" + approach.approach + ":" + i, kind: "notmember", kicker: "Steps of service", section: null,
           prompt: "Which of these is NOT part of the " + approach.approach + "?",
-          correct: step, pool: own,
-          explainKind: "steps", stepsApproach: approach.approach
+          correct: step, pool: own, explainKind: "steps", stepsApproach: approach.approach
         });
       });
-      // Approach sorting needs four unique real approach labels.
-      // "Neither approach" is not in the data. Skip when four labels do not exist.
-      own.forEach(function (step, i) {
+      own.forEach(function (step) {
         var decoyLabels = approachLabels.filter(function (name) { return name !== approach.approach; });
         if (decoyLabels.length < 3) return;
         addQuestion(bank, {
-          id: "sort:" + approach.approach + ":" + i, kind: "sort", kicker: "Steps of service", section: null,
+          id: "sort:" + approach.approach + ":" + step, kind: "sort", kicker: "Steps of service", section: null,
           prompt: "Which approach includes \"" + step + "\"?",
-          correct: approach.approach, pool: decoyLabels,
-          explainKind: "steps", stepsApproach: approach.approach
+          correct: approach.approach, pool: decoyLabels, explainKind: "steps", stepsApproach: approach.approach
         });
       });
     });
@@ -775,7 +971,9 @@
 
   // --------------------------------------------------------------- renders
   function dishRecord(dish) {
+    if (!dish || !dish.name) return "";
     return '' +
+      '<div class="row card-name"><b>' + esc(dish.name) + "</b>" + pronPill(dish.name) + pronButton(dish.name) + "</div>" +
       '<div class="row"><b>One-liner:</b> ' + (trim(dish.oneLiner) ? esc(dish.oneLiner) : '<span class="muted">none printed</span>') + "</div>" +
       '<div class="row"><b>Drop line:</b> ' + (trim(dish.dropLine) ? esc(dish.dropLine) : '<span class="muted">none printed</span>') + "</div>" +
       (trim(dish.tasting) ? '<div class="row"><b>Tasting:</b> ' + esc(dish.tasting) + "</div>" : "") +
@@ -797,13 +995,16 @@
 
   function dishMatchesSearch(dish, needle) {
     if (!needle) return true;
-    var hay = [dish.name, dish.oneLiner, dish.dropLine, dish.ingredients, dish.allergenDetail, dish.notes, dish.mods]
-      .join(" ").toLowerCase();
+    var pron = pronFor(dish.name);
+    var hay = [
+      dish.name, dish.oneLiner, dish.dropLine, dish.ingredients, dish.allergenDetail,
+      dish.notes, dish.mods, dish.tasting, dish.section, dish.service, dish.price,
+      (dish.allergens || []).join(" "),
+      pron ? pron.phonetic : ""
+    ].join(" ").toLowerCase();
     return hay.indexOf(needle) !== -1;
   }
   function dishMatchesSafe(dish) {
-    // A tentative dish cannot be filtered in as safe on any allergen.
-    if (dish.allergenTentative && (safe.gf || safe.df || safe.nf || safe.shellfish)) return false;
     if (safe.gf && has(dish, "Gluten")) return false;
     if (safe.df && has(dish, "Dairy")) return false;
     if (safe.nf && has(dish, "Tree Nuts")) return false;
@@ -819,27 +1020,27 @@
     $("db-list").innerHTML = shown.map(function (d, i) {
       return '' +
         '<div class="db-item" id="db-' + i + '">' +
-        "<h3>" + esc(d.name) + "</h3>" +
+        '<h3 class="card-name">' + esc(d.name) + pronPill(d.name) + pronButton(d.name) + "</h3>" +
         (d.tableside === true ? '<span class="badge">Tableside move</span>' : "") +
         '<div class="db-meta"><b>Section:</b> ' + esc(d.section) + "</div>" +
+        (trim(d.price) ? '<div class="db-meta"><b>Price:</b> ' + esc(d.price) + "</div>" : "") +
         (trim(d.oneLiner) ? '<div class="db-meta">' + esc(d.oneLiner) + "</div>" : "") +
-        (trim(d.tasting) ? '<div class="db-meta">' + esc(d.tasting) + "</div>" : "") +
+        (trim(d.tasting) ? '<div class="db-meta"><b>Tasting:</b> ' + esc(d.tasting) + "</div>" : "") +
         (trim(d.dropLine) ? '<div class="db-meta"><b>Drop:</b> ' + esc(d.dropLine) + "</div>" : "") +
         '<div class="db-meta">' + chips(d.allergens) + "</div>" +
         (trim(d.mods) ? '<div class="db-meta"><b>Mods:</b> ' + esc(d.mods) + "</div>" : "") +
         (trim(d.portionNote) ? '<div class="db-meta"><b>Portion:</b> ' + esc(d.portionNote) + "</div>" : "") +
         (trim(d.notes) ? '<div class="db-meta"><b>Notes:</b> ' + esc(d.notes) + "</div>" : "") +
         '<div class="db-full">' +
-        '<div class="row"><b>Ingredients:</b> ' + esc(d.ingredients) + "</div>" +
-        '<div class="row"><b>Allergen detail:</b> ' + esc(d.allergenDetail) + "</div>" +
-        '<div class="row"><b>Service:</b> ' + esc(d.service) + "</div>" +
+        (trim(d.ingredients) ? '<div class="row"><b>Ingredients:</b> ' + esc(d.ingredients) + "</div>" : "") +
+        (trim(d.allergenDetail) ? '<div class="row"><b>Allergen detail:</b> ' + esc(d.allergenDetail) + "</div>" : "") +
+        (trim(d.service) ? '<div class="row"><b>Service:</b> ' + esc(d.service) + "</div>" : "") +
         '<div class="row"><b>Safe flags:</b> ' + flagPills(d) + "</div>" +
-        (d.sourceNote ? '<div class="row"><b>Source note:</b> ' + esc(d.sourceNote) + "</div>" : "") +
         "</div>" +
         '<button type="button" class="db-toggle" data-target="db-' + i + '" aria-expanded="false">Full record</button>' +
         "</div>";
     }).join("");
-    $("db-count").textContent = shown.length + " of " + DATA.dishes.length + " dishes";
+    $("db-count").textContent = shown.length + " of " + DATA.dishes.length + " items";
   }
 
   function renderRef() {
@@ -847,16 +1048,17 @@
       return sectionAllows(d.section) && dishMatchesSafe(d);
     });
     $("ref-body").innerHTML = shown.map(function (d) {
+      var line = trim(d.oneLiner) ? d.oneLiner : (trim(d.tasting) ? d.tasting : "");
       return "<tr>" +
         "<td>" + esc(d.section) + "</td>" +
-        "<td><b>" + esc(d.name) + "</b></td>" +
-        "<td>" + (trim(d.oneLiner) ? esc(d.oneLiner) : '<span class="muted">—</span>') + "</td>" +
+        '<td><b>' + esc(d.name) + "</b>" + pronPill(d.name) + pronButton(d.name) + "</td>" +
+        "<td>" + (line ? esc(line) : '<span class="muted">—</span>') + "</td>" +
         "<td>" + (trim(d.dropLine) ? esc(d.dropLine) : '<span class="muted">—</span>') + "</td>" +
         "<td>" + chips(d.allergens) + "</td>" +
         "<td>" + flagPills(d) + "</td>" +
         "</tr>";
     }).join("");
-    $("ref-count").textContent = shown.length + " of " + DATA.dishes.length + " dishes";
+    $("ref-count").textContent = shown.length + " of " + DATA.dishes.length + " items";
   }
 
   function renderPills(targetId) {
@@ -933,6 +1135,7 @@
           section: "Steps of Service",
           kicker: approach.approach,
           front: approach.approach + " — " + approach.title,
+          frontHtml: esc(approach.approach + " — " + approach.title),
           back: stepsChecklist(approach)
         });
       });
@@ -940,27 +1143,34 @@
     }
     dishes.forEach(function (d) {
       var mode = filters.focus;
-      if (mode === "ALL" || mode === "one" || mode === "drop" || mode === "allergy") {
-        if (mode === "drop" && !trim(d.dropLine)) return;
-        if ((mode === "ALL" || mode === "one") && !trim(d.oneLiner) && !trim(d.dropLine)) return;
-        if (mode === "allergy" && !d.allergens.length) return;
-        var backParts = [];
-        if (d.tableside === true) backParts.push('<span class="badge">Tableside move</span>');
-        if (trim(d.oneLiner)) backParts.push("<div><b>One-liner:</b> " + esc(d.oneLiner) + "</div>");
-        if (trim(d.tasting)) backParts.push("<div><b>Tasting:</b> " + esc(d.tasting) + "</div>");
-        if (trim(d.dropLine)) backParts.push("<div><b>Drop line:</b> " + esc(d.dropLine) + "</div>");
-        backParts.push("<div><b>Allergens:</b> " + chips(d.allergens) + "</div>");
-        if (trim(d.mods)) backParts.push("<div><b>Mods:</b> " + esc(d.mods) + "</div>");
-        if (trim(d.portionNote)) backParts.push("<div><b>Portion:</b> " + esc(d.portionNote) + "</div>");
-        if (trim(d.notes)) backParts.push("<div><b>Notes:</b> " + esc(d.notes) + "</div>");
-        cards.push({
-          id: "fc:" + mode + ":" + d.name,
-          section: d.section,
-          kicker: mode === "allergy" ? "Allergens" : (mode === "drop" ? "Drop line" : "One-liner"),
-          front: d.name,
-          back: backParts.join("")
-        });
-      }
+      if (mode === "beverage" && !trim(d.tasting)) return;
+      if (mode === "ingredient" && !trim(d.ingredients)) return;
+      if (mode === "allergy" && !(d.allergens && d.allergens.length)) return;
+      if (mode === "drop" && !trim(d.dropLine)) return;
+      if (mode === "one" && !trim(d.oneLiner)) return;
+      if (mode === "ALL" && !trim(d.oneLiner) && !trim(d.dropLine) && !trim(d.tasting) && !trim(d.notes)) return;
+      var backParts = [];
+      if (d.tableside === true) backParts.push('<span class="badge">Tableside move</span>');
+      if (trim(d.oneLiner)) backParts.push("<div><b>One-liner:</b> " + esc(d.oneLiner) + "</div>");
+      if (trim(d.tasting)) backParts.push("<div><b>Tasting:</b> " + esc(d.tasting) + "</div>");
+      if (trim(d.dropLine)) backParts.push("<div><b>Drop line:</b> " + esc(d.dropLine) + "</div>");
+      backParts.push("<div><b>Allergens:</b> " + chips(d.allergens) + "</div>");
+      if (trim(d.mods)) backParts.push("<div><b>Mods:</b> " + esc(d.mods) + "</div>");
+      if (trim(d.portionNote)) backParts.push("<div><b>Portion:</b> " + esc(d.portionNote) + "</div>");
+      if (trim(d.notes)) backParts.push("<div><b>Notes:</b> " + esc(d.notes) + "</div>");
+      var kicker = "One-liner";
+      if (mode === "allergy") kicker = "Allergens";
+      else if (mode === "drop") kicker = "Drop line";
+      else if (mode === "beverage") kicker = "Tasting note";
+      else if (mode === "ingredient") kicker = "Ingredients";
+      cards.push({
+        id: "fc:" + mode + ":" + d.name,
+        section: d.section,
+        kicker: kicker,
+        front: d.name,
+        frontHtml: esc(d.name) + pronPill(d.name) + pronButton(d.name),
+        back: backParts.join("")
+      });
     });
     return cards;
   }
@@ -969,25 +1179,26 @@
   }
   function renderFlash() {
     var queue = flashQueue();
+    var all = flashCards().length;
+    $("fc-mastered").textContent = String(state.mastered.length);
+    $("fc-reset").hidden = state.mastered.length === 0;
     if (!queue.length) {
-      $("fc-section").textContent = "Done";
+      $("fc-section").textContent = all ? "Done" : "No cards";
       $("fc-kicker").textContent = "Flashcards";
-      $("fc-front").textContent = "Every card in this filter is mastered.";
+      $("fc-front").textContent = all ? "Every card in this filter is mastered." : "No cards match these filters.";
       $("fc-back").className = "flash-back";
       $("fc-back").innerHTML = "";
-      $("fc-pos").textContent = "0 / 0";
-      $("fc-mastered").textContent = String(state.mastered.length);
+      $("fc-pos").textContent = "0 of " + all + " cards";
       return;
     }
     if (flashIndex >= queue.length) flashIndex = 0;
     var card = queue[flashIndex];
     $("fc-section").textContent = card.section;
     $("fc-kicker").textContent = card.kicker;
-    $("fc-front").textContent = card.front;
+    $("fc-front").innerHTML = card.frontHtml || esc(card.front);
     $("fc-back").innerHTML = card.back;
     $("fc-back").className = "flash-back" + (flashFlipped ? " show" : "");
-    $("fc-pos").textContent = (flashIndex + 1) + " / " + queue.length;
-    $("fc-mastered").textContent = String(state.mastered.length);
+    $("fc-pos").textContent = (flashIndex + 1) + " of " + all + " cards";
   }
   function flipCard() {
     flashFlipped = !flashFlipped;
@@ -1013,6 +1224,7 @@
 
   function renderMissed() {
     var list = $("missed-list");
+    $("missed-retry").hidden = state.missed.length === 0;
     if (!state.missed.length) {
       list.innerHTML = '<p class="empty">Nothing missed yet. Wrong answers land here.</p>';
       return;
@@ -1026,6 +1238,16 @@
         '<div class="small"><b>Answer:</b> ' + esc(q.correctText) + "</div>" +
         "</div>";
     }).join("");
+  }
+
+  function retryMissed() {
+    var ids = state.missed.filter(function (id) { return !!BY_ID[id]; });
+    if (!ids.length) return;
+    ids.forEach(function (id) { delete state.answered[id]; });
+    state.deck = ids.slice();
+    state.index = 0;
+    saveState();
+    setView("quiz");
   }
 
   function renderSteps() {
@@ -1071,12 +1293,7 @@
     if (next === "db") renderDb();
     if (next === "quiz") renderQuiz();
     if (next === "flash") { flashFlipped = false; renderFlash(); }
-    if (next === "missed") {
-      // Entering the tab clears saved answers so the missed set can be retried.
-      state.missed.forEach(function (id) { delete state.answered[id]; });
-      saveState();
-      renderMissed();
-    }
+    if (next === "missed") renderMissed();
     if (next === "ref") renderRef();
     if (next === "steps") renderSteps();
   }
@@ -1170,9 +1387,22 @@
     $("prev-btn").addEventListener("click", function () { step(-1); });
     $("next-btn").addEventListener("click", function () { step(1); });
 
-    $("flash-card").addEventListener("click", flipCard);
+    // A tap on the speaker reads the term; it must not flip the card behind it.
+    $("flash-card").addEventListener("click", function (e) {
+      var btn = e.target.closest(".speak-btn");
+      if (btn) { e.stopPropagation(); speakTerm(btn.getAttribute("data-pron")); return; }
+      flipCard();
+    });
     $("fc-nailed").addEventListener("click", function () { gradeFlash(true); });
     $("fc-again").addEventListener("click", function () { gradeFlash(false); });
+    $("fc-reset").addEventListener("click", function () {
+      state.mastered = [];
+      saveState();
+      flashIndex = 0;
+      flashFlipped = false;
+      renderFlash();
+    });
+    $("missed-retry").addEventListener("click", retryMissed);
     $("fc-prev").addEventListener("click", function () {
       var queue = flashQueue();
       if (!queue.length) return;
@@ -1189,16 +1419,21 @@
     });
 
     $("recite-panel").addEventListener("click", function () {
-      if (reciteState === "hidden") {
-        reciteState = "revealed";
-        renderRecite();
-      }
+      reciteState = reciteState === "hidden" ? "revealed" : "hidden";
+      renderRecite();
     });
     $("recite-panel").addEventListener("keydown", function (e) {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        if (reciteState === "hidden") { reciteState = "revealed"; renderRecite(); }
+        reciteState = reciteState === "hidden" ? "revealed" : "hidden";
+        renderRecite();
       }
+    });
+    // One delegated handler covers every speaker in the database, quiz and reference.
+    document.addEventListener("click", function (e) {
+      var btn = e.target.closest(".speak-btn");
+      if (!btn || $("flash-card").contains(btn)) return;
+      speakTerm(btn.getAttribute("data-pron"));
     });
     $("recite-nailed").addEventListener("click", function () { reciteState = "nailed"; renderRecite(); });
     $("recite-again").addEventListener("click", function () { reciteState = "again"; renderRecite(); });
