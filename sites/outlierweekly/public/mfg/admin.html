@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="googlebot" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="same-origin">
+<meta name="theme-color" content="#0f172a">
+<title>Ristorante Caruso — Trainer Readiness Dashboard</title>
+<style>
+  :root {
+    --bg: #0f172a; --card: #1e293b; --border: #334155;
+    --text: #f8fafc; --muted: #94a3b8; --accent: #eab308;
+    --green: #22c55e; --red: #ef4444; --blue: #38bdf8;
+    --chip: #334155; --chip-text: #eab308;
+  }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  html, body { overflow-x: hidden; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 14px; }
+  .container { max-width: 1100px; margin: 0 auto; padding-bottom: 40px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 16px; }
+  .eyebrow { margin: 0 0 4px; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; font-weight: 700; color: var(--muted); }
+  h1 { margin: 0; font-size: 1.3rem; color: var(--accent); line-height: 1.25; }
+  h2 { color: var(--accent); font-size: 1.05rem; margin: 0 0 10px; }
+  h3 { font-size: 0.95rem; margin: 14px 0 8px; color: var(--text); }
+  .ver-tag { display: inline-block; padding: 3px 8px; margin-left: 8px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); font-size: 0.72rem; font-weight: 700; vertical-align: middle; }
+  button, select, input { font-size: 0.88rem; }
+  select { font-size: 1rem; }
+  button, select {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    padding: 10px 13px; border-radius: 8px; cursor: pointer; font-weight: 600;
+    min-height: 44px; transition: 0.15s; white-space: nowrap;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #000; border-color: var(--accent); }
+  button:disabled { opacity: 0.55; cursor: default; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; min-width: 0; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.8rem; }
+  .kpis { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr)); margin-bottom: 16px; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .kpi .label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+  .kpi .value { font-size: 1.7rem; font-weight: 800; color: var(--accent); margin-top: 4px; line-height: 1.1; }
+  .kpi .sub { font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .blind-row { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .blind-row:first-of-type { border-top: none; }
+  .blind-name { font-weight: 700; }
+  .blind-meta { font-size: 0.78rem; color: var(--muted); }
+  .bar { grid-column: 1 / -1; height: 8px; border-radius: 99px; background: #0f172a; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--red); }
+  .bar.ok > span { background: var(--green); }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 0.7rem; font-weight: 700; background: var(--chip); color: var(--chip-text); }
+  .pill.alarm { background: rgba(239,68,68,0.2); color: #fecaca; }
+  .status { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 0.72rem; font-weight: 800; }
+  .status.ready { background: rgba(34,197,94,0.18); color: #bbf7d0; }
+  .status.needs_reack { background: rgba(234,179,8,0.18); color: #fde68a; }
+  .status.coaching { background: rgba(239,68,68,0.18); color: #fecaca; }
+  .status.in_progress { background: rgba(148,163,184,0.2); color: #e2e8f0; }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  th, td { border-bottom: 1px solid var(--border); padding: 10px 8px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  th { color: var(--accent); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+  td.num { white-space: nowrap; }
+  .bad { color: var(--red); font-weight: 700; }
+  .ok { color: var(--green); font-weight: 700; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .filters select { max-width: 100%; }
+  .heat-row { display: grid; grid-template-columns: minmax(90px, 160px) 1fr auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 0.86rem; }
+  .heat-row .bar { grid-column: auto; }
+  .error-panel { text-align: center; padding: 40px 18px; }
+  .error-panel a { color: var(--accent); display: inline-flex; align-items: center; min-height: 44px; }
+  .tiny-note { color: var(--muted); font-size: 0.78rem; margin-top: 26px; text-align: center; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  @media (max-width: 480px) {
+    body { padding: 12px; }
+    h1 { font-size: 1.1rem; }
+    .card { padding: 13px; }
+  }
+  @media print {
+    body { background: #fff; color: #000; padding: 0; }
+    header .actions, .filters, .tiny-note, button { display: none !important; }
+    .card, .kpi { background: #fff !important; border-color: #999 !important; color: #000 !important; }
+    h1, h2, h3, .kpi .value { color: #000 !important; }
+    th, td { border-color: #999 !important; color: #000 !important; }
+    .bar { background: #ddd !important; }
+    .status { border: 1px solid #000; }
+    .container { max-width: none; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <p class="eyebrow">Trainer access</p>
+      <h1>Ristorante Caruso — Trainer Readiness Dashboard <span class="ver-tag" id="menu-version">v—</span></h1>
+      <p class="muted small" id="generated">Loading…</p>
+    </div>
+    <div class="actions">
+      <a id="export-link" href="/mfg/api/admin/export.csv" download><button type="button">Export HR Audit CSV</button></a>
+      <button type="button" id="print-btn">Print Report</button>
+      <button type="button" id="lock-btn">Lock</button>
+    </div>
+  </header>
+
+  <div id="locked" class="card error-panel" hidden>
+    <h2>Session expired</h2>
+    <p class="muted">The dashboard is locked again.</p>
+    <p><a href="/mfg/admin">Sign in as a trainer</a></p>
+  </div>
+
+  <main id="dash" hidden>
+    <div class="kpis" id="kpis"></div>
+
+    <section class="card">
+      <div class="panel-head">
+        <div>
+          <h2 style="margin:0;">Pre-Shift Blind Spots <span class="muted small">· 4:30 PM lineup</span></h2>
+          <p class="muted small" style="margin:4px 0 0;">Most-missed questions across the team. Lead with these at pre-shift.</p>
+        </div>
+        <button type="button" id="copy-lineup">Copy Lineup Notes</button>
+      </div>
+      <div id="blind-list"></div>
+      <p class="muted small" id="copy-note"></p>
+    </section>
+
+    <section class="card">
+      <h2>Staff Readiness &amp; HR Sign-Off</h2>
+      <div class="filters">
+        <select id="role-filter" aria-label="Filter by role"><option value="ALL">All roles</option></select>
+        <select id="status-filter" aria-label="Filter by status">
+          <option value="ALL">All statuses</option>
+          <option value="ready">Ready</option>
+          <option value="needs_reack">Needs Re-Ack</option>
+          <option value="coaching">Needs Coaching</option>
+          <option value="in_progress">In Progress</option>
+        </select>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Staff</th><th>Role</th><th>Last seen</th><th>Attempts</th><th>Accuracy</th><th>Allergens</th><th>Latest exam</th><th>Status</th><th>Verification</th></tr>
+          </thead>
+          <tbody id="staff-body"></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="staff-count"></p>
+    </section>
+
+    <section class="card">
+      <h2>Menu Section Heatmap</h2>
+      <div id="heatmap"></div>
+      <h3>By question type</h3>
+      <div id="kindmap"></div>
+    </section>
+
+    <p class="tiny-note">Private trainer dashboard. Not indexed. Not linked from the site.</p>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STATUS_LABELS = {
+    ready: "Ready",
+    needs_reack: "Needs Re-Ack",
+    coaching: "Needs Coaching",
+    in_progress: "In Progress"
+  };
+  var ROLE_LABELS = {
+    captain: "Captain / Server",
+    runner: "Food Runner / Backwaiter",
+    bartender: "Bartender",
+    host: "Host",
+    trainer: "Trainer"
+  };
+  var VERIFIER_KEY = "mfg_verifier_name";
+
+  var summary = null;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function roleLabel(role) { return ROLE_LABELS[role] || role || "—"; }
+  function dateText(epoch) {
+    if (!epoch) return "—";
+    var d = new Date(epoch * 1000);
+    return d.toISOString().slice(0, 10);
+  }
+  function pctText(value) { return value === null || value === undefined ? "—" : value + "%"; }
+
+  function showLocked() {
+    $("dash").hidden = true;
+    $("locked").hidden = false;
+    $("generated").textContent = "Locked.";
+  }
+
+  function load() {
+    fetch("/mfg/api/admin/summary", { credentials: "same-origin", cache: "no-store", headers: { "Accept": "application/json" } })
+      .then(function (res) {
+        if (res.status === 401 || res.status === 403) { showLocked(); return null; }
+        if (!res.ok) throw new Error("summary failed");
+        return res.json();
+      })
+      .then(function (body) {
+        if (!body) return;
+        summary = body;
+        $("locked").hidden = true;
+        $("dash").hidden = false;
+        $("menu-version").textContent = "v" + body.menuVersion;
+        $("generated").textContent = "Generated " + new Date().toLocaleString() + " · menu " + body.menuVersion;
+        renderKpis();
+        renderBlindSpots();
+        renderRoleFilter();
+        renderStaff();
+        renderHeatmap();
+      })
+      .catch(function () { showLocked(); });
+  }
+
+  function renderKpis() {
+    var o = summary.overview;
+    var cards = [
+      { label: "Active staff", value: o.activeStaff, sub: "of " + o.totalStaff + " on file" },
+      { label: "Certified", value: o.certified, sub: "90%+ and 100% allergens" },
+      { label: "Team accuracy", value: pctText(o.teamAccuracy), sub: "all quiz answers" },
+      { label: "Team allergen accuracy", value: pctText(o.teamAllergenAccuracy), sub: "allergen questions only" },
+      { label: "Menu update acknowledged", value: o.acknowledged + " / " + o.totalStaff, sub: "v" + summary.menuVersion },
+      { label: "Verified floor-ready", value: o.verified, sub: "manager sign-off" }
+    ];
+    $("kpis").innerHTML = cards.map(function (c) {
+      return '<div class="kpi"><div class="label">' + esc(c.label) + '</div>' +
+        '<div class="value">' + esc(c.value) + '</div><div class="sub">' + esc(c.sub) + "</div></div>";
+    }).join("");
+  }
+
+  function blindLine(item) {
+    var name = item.dish_name || item.question_id;
+    var allergen = item.is_allergen ? " · ALLERGEN" : "";
+    return name + " — " + item.miss_rate_pct + "% missed (" + item.attempts + " tries)" + allergen;
+  }
+
+  function renderBlindSpots() {
+    var list = $("blind-list");
+    if (!summary.blindSpots.length) {
+      list.innerHTML = '<p class="muted small">No misses recorded yet. Blind spots appear after the team answers questions.</p>';
+      $("copy-lineup").disabled = true;
+      return;
+    }
+    $("copy-lineup").disabled = false;
+    list.innerHTML = summary.blindSpots.map(function (item) {
+      return '<div class="blind-row">' +
+        '<div><div class="blind-name">' + esc(item.dish_name || item.question_id) +
+        (item.is_allergen ? ' <span class="pill alarm">Allergen</span>' : "") + "</div>" +
+        '<div class="blind-meta">' + esc(item.kind) + (item.section ? " · " + esc(item.section) : "") +
+        " · " + item.attempts + " attempts</div></div>" +
+        '<div class="blind-meta">' + item.miss_rate_pct + "% missed</div>" +
+        '<div class="bar"><span style="width:' + Math.min(100, item.miss_rate_pct) + '%"></span></div>' +
+        "</div>";
+    }).join("");
+  }
+
+  function lineupText() {
+    var bullets = summary.blindSpots.map(function (item) {
+      return "• " + blindLine(item);
+    });
+    return "Pre-shift blind spots (menu v" + summary.menuVersion + "):\n" + bullets.join("\n");
+  }
+
+  function copyLineup() {
+    var text = lineupText();
+    var done = function (message) { $("copy-note").textContent = message; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done("Lineup notes copied."); })
+        .catch(function () { fallbackCopy(text, done); });
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+  function fallbackCopy(text, done) {
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand("copy"); done("Lineup notes copied."); }
+    catch (err) { done("Copy failed. Select the list by hand."); }
+    document.body.removeChild(area);
+  }
+
+  function renderRoleFilter() {
+    var selected = $("role-filter").value;
+    var roles = {};
+    summary.staffReadiness.forEach(function (s) { if (s.role) roles[s.role] = true; });
+    var keys = Object.keys(roles).sort();
+    $("role-filter").innerHTML = '<option value="ALL">All roles</option>' + keys.map(function (key) {
+      return '<option value="' + esc(key) + '">' + esc(roleLabel(key)) + "</option>";
+    }).join("");
+    $("role-filter").value = keys.indexOf(selected) !== -1 ? selected : "ALL";
+  }
+
+  function renderStaff() {
+    var role = $("role-filter").value;
+    var status = $("status-filter").value;
+    var rows = summary.staffReadiness.filter(function (s) {
+      if (role !== "ALL" && s.role !== role) return false;
+      if (status !== "ALL" && s.status !== status) return false;
+      return true;
+    });
+    $("staff-body").innerHTML = rows.map(function (s) {
+      var allergen = s.allergenPct;
+      var allergenCell = allergen === null
+        ? '<span class="muted">—</span>'
+        : '<span class="' + (allergen < 100 ? "bad" : "ok") + '">' + allergen + "%</span>";
+      var examCell = s.latestExamPassed === null
+        ? '<span class="muted">Not taken</span>'
+        : (s.latestExamPassed
+          ? '<span class="ok">' + s.latestExamScore + "%</span> <span class=\"muted small\">v" + esc(s.latestExamVersion) + "</span>"
+          : '<span class="bad">' + s.latestExamScore + "%</span> <span class=\"muted small\">v" + esc(s.latestExamVersion) + "</span>");
+      var verifyCell = s.verifiedBy
+        ? '<span class="ok">' + esc(s.verifiedBy) + '</span><div class="muted small">' + esc(dateText(s.verifiedAt)) + "</div>"
+        : '<button type="button" data-verify="' + esc(s.id) + '" data-name="' + esc(s.name) + '">Verify Floor Ready</button>';
+      return "<tr>" +
+        "<td><b>" + esc(s.name) + "</b>" + (s.employeeId ? '<div class="muted small">' + esc(s.employeeId) + "</div>" : "") + "</td>" +
+        "<td>" + esc(roleLabel(s.role)) + "</td>" +
+        '<td class="num">' + esc(dateText(s.lastSeenAt)) + "</td>" +
+        '<td class="num">' + s.totalAttempts + "</td>" +
+        '<td class="num">' + pctText(s.overallPct) + "</td>" +
+        '<td class="num">' + allergenCell + "</td>" +
+        '<td class="num">' + examCell + "</td>" +
+        '<td><span class="status ' + esc(s.status) + '">' + esc(STATUS_LABELS[s.status] || s.status) + "</span></td>" +
+        "<td>" + verifyCell + "</td>" +
+        "</tr>";
+    }).join("");
+    $("staff-count").textContent = rows.length + " of " + summary.staffReadiness.length + " staff shown";
+  }
+
+  function renderHeatmap() {
+    var sections = summary.sectionHeatmap.bySection || [];
+    var kinds = summary.sectionHeatmap.byKind || [];
+    var bar = function (label, pct, attempts) {
+      var cls = pct >= 90 ? "bar ok" : "bar";
+      return '<div class="heat-row"><div>' + esc(label) + "</div>" +
+        '<div class="' + cls + '"><span style="width:' + Math.max(0, Math.min(100, pct)) + '%"></span></div>' +
+        '<div class="num">' + pct + "% <span class=\"muted small\">(" + attempts + ")</span></div></div>";
+    };
+    $("heatmap").innerHTML = sections.length
+      ? sections.map(function (s) { return bar(s.section, s.pct, s.attempts); }).join("")
+      : '<p class="muted small">No attempts recorded yet.</p>';
+    $("kindmap").innerHTML = kinds.length
+      ? kinds.map(function (k) { return bar(k.kind, k.pct, k.attempts); }).join("")
+      : "";
+  }
+
+  function verifyStaff(staffId, staffName) {
+    var existing = "";
+    try { existing = localStorage.getItem(VERIFIER_KEY) || ""; } catch (err) { existing = ""; }
+    var name = window.prompt("Your name for the floor-readiness sign-off (" + staffName + "):", existing);
+    if (!name) return;
+    name = name.trim();
+    if (!name) return;
+    fetch("/mfg/api/admin/verify", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ staffId: staffId, verifierName: name })
+    }).then(function (res) {
+      if (res.status === 401) { showLocked(); return null; }
+      return res.ok ? res.json() : null;
+    }).then(function (body) {
+      if (!body) return;
+      try { localStorage.setItem(VERIFIER_KEY, name); } catch (err) { /* ignore */ }
+      var row = summary.staffReadiness.filter(function (s) { return s.id === staffId; })[0];
+      if (row) { row.verifiedBy = body.verifiedBy; row.verifiedAt = body.verifiedAt; }
+      summary.overview.verified += 1;
+      renderKpis();
+      renderStaff();
+    }).catch(function () { /* leave the row untouched */ });
+  }
+
+  function bind() {
+    $("copy-lineup").addEventListener("click", copyLineup);
+    $("print-btn").addEventListener("click", function () { window.print(); });
+    $("lock-btn").addEventListener("click", function () {
+      fetch("/mfg/logout", { method: "POST", credentials: "same-origin", redirect: "manual" })
+        .catch(function () { return null; })
+        .then(function () { window.location.href = "/mfg/admin"; });
+    });
+    $("role-filter").addEventListener("change", renderStaff);
+    $("status-filter").addEventListener("change", renderStaff);
+    $("staff-body").addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-verify]");
+      if (!btn) return;
+      verifyStaff(btn.getAttribute("data-verify"), btn.getAttribute("data-name"));
+    });
+  }
+
+  bind();
+  load();
+})();
+</script>
+</body>
+</html>

@@ -74,3 +74,5 @@ sites/outlierweekly/src/mfg-bev.js
 sites/outlierweekly/mfg-audit-bundle.txt
 # Manager memo on deck discrepancies (references unreleased menu items)
 sites/outlierweekly/mfg-deck-discrepancies.md
+# Local demo seed for the trainer dashboard (fake staff rows, never shipped)
+sites/outlierweekly/scripts/seed_demo_d1.sql

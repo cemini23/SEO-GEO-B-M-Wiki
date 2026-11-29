@@ -8,6 +8,7 @@ import {
   MFG_ALLERGENS,
   MFG_STEPS,
   MFG_DISHES,
+  MFG_CHANGELOG,
 } from "./mfg-data.js";
 import { MFG_BEV, MFG_BEV_SECTIONS } from "./mfg-bev.js";
 
@@ -275,6 +276,325 @@ function mfgClampInt(value, min, max) {
   return Math.min(max, Math.max(min, n));
 }
 
+// ---------------------------------------------------------------------------
+// Trainer dashboard. Admin sessions reuse the staff cookie format with
+// isAdmin = "1" and a "trainer" role; every admin API re-checks that flag.
+// ---------------------------------------------------------------------------
+
+function mfgAdminSecret(env) {
+  const secret = env && env.MFG_ADMIN_PASSWORD;
+  return typeof secret === "string" ? secret : "";
+}
+
+function mfgIso(epochSeconds) {
+  const value = Number(epochSeconds);
+  if (!Number.isFinite(value) || value <= 0) return "";
+  return new Date(value * 1000).toISOString().replace(".000Z", "Z");
+}
+
+function mfgPct(part, total) {
+  return total > 0 ? Math.round((part / total) * 1000) / 10 : 0;
+}
+
+// One aggregation pass over the three tables. Small teams, so no need to push
+// the maths into SQL; this also keeps the shape identical in D1 and in tests.
+export function mfgBuildSummary({ staffRows, attemptRows, examRows, menuVersion, now }) {
+  const nowSec = Number(now) || Math.floor(Date.now() / 1000);
+  const rows = (staffRows || []).map((r) => ({
+    id: String(r.id || ""),
+    name: String(r.name || ""),
+    employeeId: String(r.employee_id || ""),
+    role: String(r.role || ""),
+    lastSeenAt: Number(r.last_seen_at) || 0,
+    acknowledgedVersion: String(r.acknowledged_version || ""),
+    acknowledgedAt: Number(r.acknowledged_at) || null,
+    verifiedBy: String(r.verified_by || ""),
+    verifiedAt: Number(r.verified_at) || null,
+    attempts: 0,
+    correct: 0,
+    allergenAttempts: 0,
+    allergenCorrect: 0,
+    latestExam: null,
+  }));
+  const byId = {};
+  rows.forEach((r) => { byId[r.id] = r; });
+
+  const questionStats = {};
+  (attemptRows || []).forEach((a) => {
+    const staff = byId[String(a.staff_id || "")];
+    const isCorrect = Number(a.is_correct) === 1;
+    if (staff) {
+      staff.attempts += 1;
+      if (isCorrect) staff.correct += 1;
+      if (Number(a.is_allergen) === 1) {
+        staff.allergenAttempts += 1;
+        if (isCorrect) staff.allergenCorrect += 1;
+      }
+    }
+    const qid = String(a.question_id || "");
+    if (!qid) return;
+    if (!questionStats[qid]) {
+      questionStats[qid] = {
+        question_id: qid,
+        kind: String(a.kind || ""),
+        section: String(a.section || ""),
+        dish_name: String(a.dish_name || ""),
+        is_allergen: Number(a.is_allergen) === 1,
+        attempts: 0,
+        misses: 0,
+      };
+    }
+    questionStats[qid].attempts += 1;
+    if (!isCorrect) questionStats[qid].misses += 1;
+  });
+
+  const sections = {};
+  const kinds = {};
+  (attemptRows || []).forEach((a) => {
+    const correct = Number(a.is_correct) === 1;
+    const section = String(a.section || "Unassigned");
+    const kind = String(a.kind || "unknown");
+    if (!sections[section]) sections[section] = { section, attempts: 0, correct: 0 };
+    sections[section].attempts += 1;
+    if (correct) sections[section].correct += 1;
+    if (!kinds[kind]) kinds[kind] = { kind, attempts: 0, correct: 0 };
+    kinds[kind].attempts += 1;
+    if (correct) kinds[kind].correct += 1;
+  });
+
+  const examsByStaff = {};
+  (examRows || []).slice().sort((a, b) => Number(b.created_at) - Number(a.created_at)).forEach((run) => {
+    const id = String(run.staff_id || "");
+    if (!examsByStaff[id]) examsByStaff[id] = run;
+  });
+
+  const staffReadiness = rows.map((r) => {
+    const exam = examsByStaff[r.id] || null;
+    const latestExamScore = exam ? mfgPct(Number(exam.correct_count) || 0, Number(exam.total_questions) || 0) : null;
+    const latestExamAllergenPct = exam
+      ? (Number(exam.allergen_total) > 0 ? mfgPct(Number(exam.allergen_correct) || 0, Number(exam.allergen_total)) : 100)
+      : null;
+    const acknowledged = r.acknowledgedVersion === menuVersion;
+    const examOnCurrentMenu = exam && String(exam.menu_version || "") === menuVersion;
+    let status = "in_progress";
+    if (!acknowledged && (r.attempts > 0 || exam)) status = "needs_reack";
+    else if (exam && Number(exam.passed) !== 1) status = "coaching";
+    else if (exam && examOnCurrentMenu && Number(exam.passed) === 1) status = "ready";
+    return {
+      id: r.id,
+      name: r.name,
+      employeeId: r.employeeId,
+      role: r.role,
+      lastSeenAt: r.lastSeenAt || null,
+      totalAttempts: r.attempts,
+      overallPct: mfgPct(r.correct, r.attempts),
+      allergenPct: r.allergenAttempts ? mfgPct(r.allergenCorrect, r.allergenAttempts) : null,
+      latestExamScore,
+      latestExamAllergenPct,
+      latestExamPassed: exam ? Number(exam.passed) === 1 : null,
+      latestExamVersion: exam ? String(exam.menu_version || "") : "",
+      attestationName: exam ? String(exam.attestation_name || "") : "",
+      attestedAt: exam ? Number(exam.attested_at) || null : null,
+      acknowledgedVersion: r.acknowledgedVersion,
+      verifiedBy: r.verifiedBy,
+      verifiedAt: r.verifiedAt,
+      status,
+    };
+  });
+
+  const activeWindow = nowSec - 45 * 86400;
+  const activeStaff = staffReadiness.filter((s) => (s.lastSeenAt || 0) >= activeWindow || s.totalAttempts > 0).length;
+  const certified = staffReadiness.filter((s) =>
+    s.latestExamPassed === true && s.latestExamVersion === menuVersion).length;
+  const verified = staffReadiness.filter((s) => !!s.verifiedBy).length;
+  const acknowledgedCount = staffReadiness.filter((s) => s.acknowledgedVersion === menuVersion).length;
+  const teamAttempts = staffReadiness.reduce((sum, s) => sum + s.totalAttempts, 0);
+  const teamCorrect = rows.reduce((sum, r) => sum + r.correct, 0);
+  const teamAllergenAttempts = rows.reduce((sum, r) => sum + r.allergenAttempts, 0);
+  const teamAllergenCorrect = rows.reduce((sum, r) => sum + r.allergenCorrect, 0);
+
+  let blindRows = Object.keys(questionStats).map((qid) => questionStats[qid]);
+  let blind = blindRows.filter((q) => q.attempts >= 2);
+  if (blind.length < 5) blind = blindRows.filter((q) => q.attempts >= 1);
+  const blindSpots = blind
+    .map((q) => ({
+      question_id: q.question_id,
+      kind: q.kind,
+      section: q.section,
+      dish_name: q.dish_name,
+      attempts: q.attempts,
+      miss_rate_pct: mfgPct(q.misses, q.attempts),
+      is_allergen: q.is_allergen,
+    }))
+    .filter((q) => q.miss_rate_pct > 0)
+    .sort((a, b) => (b.miss_rate_pct - a.miss_rate_pct) || (b.attempts - a.attempts))
+    .slice(0, 10);
+
+  const heat = (map) => Object.keys(map).map((key) => ({
+    section: map[key].section,
+    kind: map[key].kind,
+    attempts: map[key].attempts,
+    pct: mfgPct(map[key].correct, map[key].attempts),
+  })).sort((a, b) => b.attempts - a.attempts);
+  const bySection = Object.keys(sections).map((s) => sections[s]).map((s) => ({
+    section: s.section, attempts: s.attempts, pct: mfgPct(s.correct, s.attempts),
+  })).sort((a, b) => b.attempts - a.attempts);
+  const byKind = Object.keys(kinds).map((k) => kinds[k]).map((k) => ({
+    kind: k.kind, attempts: k.attempts, pct: mfgPct(k.correct, k.attempts),
+  })).sort((a, b) => b.attempts - a.attempts);
+
+  return {
+    menuVersion,
+    overview: {
+      activeStaff,
+      totalStaff: staffReadiness.length,
+      certified,
+      verified,
+      acknowledged: acknowledgedCount,
+      teamAccuracy: mfgPct(teamCorrect, teamAttempts),
+      teamAllergenAccuracy: teamAllergenAttempts ? mfgPct(teamAllergenCorrect, teamAllergenAttempts) : null,
+    },
+    staffReadiness,
+    blindSpots,
+    sectionHeatmap: { bySection, byKind, sections: bySection, kinds: byKind },
+    kindHeatmap: byKind,
+  };
+}
+
+// RFC 4180 quoting plus spreadsheet formula neutralisation.
+export function mfgCsvCell(value) {
+  let text = value === null || value === undefined ? "" : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/[",\n\r]/.test(text) || /^\s|\s$/.test(text)) {
+    text = `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
+const MFG_CSV_COLUMNS = [
+  "Property",
+  "Full Name",
+  "Employee ID",
+  "Role",
+  "Menu Version Tested",
+  "Completion Timestamp",
+  "Overall Score %",
+  "Severe Allergen Score %",
+  "Exam Status",
+  "Attestation Signed By",
+  "Attestation Timestamp",
+  "Menu Update Acknowledged Version",
+  "Manager Floor Verification",
+  "Verification Timestamp",
+];
+
+export function mfgSummaryCsv(summary, property) {
+  const lines = [MFG_CSV_COLUMNS.map(mfgCsvCell).join(",")];
+  (summary.staffReadiness || []).forEach((s) => {
+    const examStatus = s.latestExamPassed === null
+      ? "NOT TAKEN"
+      : (s.latestExamPassed ? "CERTIFIED" : "NEEDS REVIEW");
+    lines.push([
+      property,
+      s.name,
+      s.employeeId,
+      s.role,
+      s.latestExamVersion || "",
+      mfgIso(s.attestedAt),
+      s.latestExamScore === null ? "" : s.latestExamScore,
+      s.latestExamAllergenPct === null ? "" : s.latestExamAllergenPct,
+      examStatus,
+      s.attestationName,
+      mfgIso(s.attestedAt),
+      s.acknowledgedVersion || "",
+      s.verifiedBy ? `Verified by ${s.verifiedBy}` : "Not verified",
+      mfgIso(s.verifiedAt),
+    ].map(mfgCsvCell).join(","));
+  });
+  return lines.join("\r\n");
+}
+
+function mfgAdminLoginPage(errorCode) {
+  const name = escapeHtml(MFG_CONFIG.displayName);
+  const errorNote = errorCode
+    ? '<p class="err" role="alert">That trainer password is not correct. Try again.</p>'
+    : "";
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="googlebot" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="same-origin">
+<title>${name} — Trainer Access</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --accent:#eab308; --red:#ef4444; }
+  * { box-sizing:border-box; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); color:var(--text); padding:14px; }
+  .login-card { width:100%; max-width:400px; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:26px 22px; }
+  .eyebrow { text-transform:uppercase; letter-spacing:0.08em; font-size:0.72rem; font-weight:700; color:var(--muted); margin:0 0 6px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; color:var(--accent); }
+  .conf { color:var(--muted); font-size:0.85rem; line-height:1.5; margin:0 0 18px; }
+  .field { margin-bottom:14px; }
+  label { display:block; font-size:0.8rem; font-weight:700; color:var(--muted); margin-bottom:6px; }
+  input { width:100%; min-height:48px; padding:12px 14px; border-radius:8px; border:1px solid var(--border); background:#0f172a; color:var(--text); font-size:1rem; }
+  input:focus { outline:none; border-color:var(--accent); }
+  button { width:100%; min-height:48px; padding:13px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#000; font-weight:700; font-size:0.95rem; cursor:pointer; }
+  .err { margin:0 0 14px; padding:10px 12px; border-radius:8px; background:rgba(239,68,68,0.18); border-left:4px solid var(--red); color:#fecaca; font-size:0.85rem; }
+  .tiny-note { color:var(--muted); font-size:0.75rem; text-align:center; margin:18px 0 0; line-height:1.5; }
+</style>
+</head>
+<body>
+<main class="login-card">
+  <p class="eyebrow">Trainer access</p>
+  <h1>${name}</h1>
+  <p class="conf">For managers and trainers. This page shows staff readiness data only; it holds no menu content.</p>
+  ${errorNote}
+  <form method="post" action="/mfg/admin/login">
+    <div class="field">
+      <label for="password">Trainer password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    </div>
+    <div class="field">
+      <label for="verifier_name">Your name (for sign-off)</label>
+      <input id="verifier_name" name="verifier_name" type="text" autocomplete="name">
+    </div>
+    <button type="submit">Open dashboard</button>
+  </form>
+  <p class="tiny-note">Unlisted. Not indexed. Not linked from the site.</p>
+</main>
+</body>
+</html>`;
+}
+
+async function mfgAdminRows(env) {
+  const db = mfgDb(env);
+  if (!db) return { staffRows: [], attemptRows: [], examRows: [] };
+  const read = async (sql) => {
+    try {
+      const out = await db.prepare(sql).all();
+      return (out && out.results) || [];
+    } catch {
+      return [];
+    }
+  };
+  return {
+    staffRows: await read("SELECT * FROM staff"),
+    attemptRows: await read("SELECT * FROM attempts"),
+    examRows: await read("SELECT * FROM exam_runs ORDER BY created_at DESC"),
+  };
+}
+
+async function mfgAdminSummary(env) {
+  const rows = await mfgAdminRows(env);
+  return mfgBuildSummary({
+    ...rows,
+    menuVersion: MFG_CONFIG.updated,
+    now: Math.floor(Date.now() / 1000),
+  });
+}
+
 // Pass gate. Integer math avoids float drift at exactly 90%.
 export function mfgExamVerdict(correctCount, totalQuestions, allergenCorrect, allergenTotal) {
   const total = Math.max(0, Math.floor(Number(totalQuestions) || 0));
@@ -501,6 +821,99 @@ async function handleMfg(request, env) {
     });
   }
 
+  // ------------------------------------------------------------------ trainer
+  if (method === "POST" && pathname === `${MFG_PREFIX}/admin/login`) {
+    let form = null;
+    try {
+      form = await request.formData();
+    } catch {
+      form = null;
+    }
+    const password = form ? String(form.get("password") || "") : "";
+    const verifierName = form ? String(form.get("verifier_name") || "").trim().slice(0, 80) : "";
+    const secret = mfgAdminSecret(env);
+    const fail = (code) => new Response(null, {
+      status: 303,
+      headers: mfgNoStoreHeaders({ Location: `${MFG_PREFIX}/admin?error=${code}` }),
+    });
+    // The password is the gate; the cookie is still signed with the session
+    // key so one verifier checks staff and trainer cookies alike.
+    const sessionSecret = mfgSecret(env);
+    if (!secret || !sessionSecret) return fail("1");
+    if (!mfgSafeEqual(password, secret)) return fail("1");
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      MFG_TEXT_ENCODER.encode(`trainer:${mfgNameNorm(verifierName) || "trainer"}`)
+    );
+    const trainerId = "trainer-" + Array.from(new Uint8Array(digest)).slice(0, 8)
+      .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const session = await mfgSessionCookieValue(sessionSecret, trainerId, "trainer", "1");
+    return new Response(null, {
+      status: 303,
+      headers: mfgNoStoreHeaders({
+        Location: `${MFG_PREFIX}/admin`,
+        "Set-Cookie": mfgSessionCookie(session, MFG_MAX_AGE),
+      }),
+    });
+  }
+
+  if (method === "GET" && pathname === `${MFG_PREFIX}/admin`) {
+    const session = await mfgReadSession(request, env);
+    if (!session || session.isAdmin !== "1") {
+      const errorCode = new URL(request.url).searchParams.get("error") ? "1" : "";
+      return new Response(mfgAdminLoginPage(errorCode), {
+        status: 200,
+        headers: mfgNoStoreHeaders({ "Content-Type": "text/html; charset=utf-8" }),
+      });
+    }
+    const page = await mfgFetchAsset(request, env, `${MFG_PREFIX}/admin.html`);
+    const out = withSecurityHeaders(page);
+    out.headers.set("X-Robots-Tag", NOINDEX_HEADER);
+    out.headers.set("Cache-Control", "no-store");
+    out.headers.set("X-Frame-Options", "DENY");
+    return out;
+  }
+
+  const adminApiPath = pathname.startsWith(`${MFG_PREFIX}/api/admin/`)
+    ? pathname.slice(`${MFG_PREFIX}/api/admin/`.length)
+    : "";
+  if (adminApiPath) {
+    const session = await mfgReadSession(request, env);
+    if (!session || session.isAdmin !== "1") return mfgJson(401, { error: "locked" });
+
+    if (adminApiPath === "summary" && method === "GET") {
+      return mfgJson(200, await mfgAdminSummary(env));
+    }
+
+    if (adminApiPath === "verify" && method === "POST") {
+      const body = await mfgJsonBody(request);
+      const staffId = body && typeof body.staffId === "string" ? body.staffId.slice(0, 80) : "";
+      const verifierName = body && typeof body.verifierName === "string" ? body.verifierName.trim().slice(0, 80) : "";
+      if (!staffId || !verifierName) return mfgJson(400, { error: "bad_request" });
+      const now = Math.floor(Date.now() / 1000);
+      const saved = await mfgDbRun(
+        env,
+        "UPDATE staff SET verified_by = ?1, verified_at = ?2 WHERE id = ?3",
+        [verifierName, now, staffId]
+      );
+      return mfgJson(200, { ok: true, staffId, verifiedBy: verifierName, verifiedAt: now, persisted: saved });
+    }
+
+    if (adminApiPath === "export.csv" && method === "GET") {
+      const summary = await mfgAdminSummary(env);
+      const csv = mfgSummaryCsv(summary, MFG_CONFIG.displayName);
+      return new Response("﻿" + csv, {
+        status: 200,
+        headers: mfgNoStoreHeaders({
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="caruso-training-audit-${MFG_CONFIG.updated}.csv"`,
+        }),
+      });
+    }
+
+    return mfgJson(404, { error: "not_found" });
+  }
+
   // ------------------------------------------------------------------ staff API
   const apiPath = pathname.startsWith(`${MFG_PREFIX}/api/`)
     ? pathname.slice(`${MFG_PREFIX}/api/`.length)
@@ -658,6 +1071,7 @@ async function handleMfg(request, env) {
       dishes: MFG_DISHES,
       bev: MFG_BEV,
       bevSections: MFG_BEV_SECTIONS,
+      changelog: MFG_CHANGELOG,
     };
     return new Response(JSON.stringify(payload), {
       status: 200,
@@ -690,6 +1104,17 @@ async function handleMfg(request, env) {
       status: 404,
       headers: mfgNoStoreHeaders({ "Content-Type": "text/plain; charset=utf-8" }),
     });
+  }
+
+  // The dashboard shell itself is admin-only; a staff cookie gets nothing.
+  if (pathname === `${MFG_PREFIX}/admin.html` || pathname === `${MFG_PREFIX}/admin/`) {
+    const session = await mfgReadSession(request, env);
+    if (!session || session.isAdmin !== "1") {
+      return new Response("Not Found", {
+        status: 404,
+        headers: mfgNoStoreHeaders({ "Content-Type": "text/plain; charset=utf-8" }),
+      });
+    }
   }
 
   const asset = await mfgFetchAsset(request, env, new URL(request.url).pathname);

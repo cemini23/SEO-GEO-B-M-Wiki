@@ -12,6 +12,7 @@ Usage:
 
 from __future__ import annotations
 
+import datetime
 import difflib
 import os
 import pathlib
@@ -82,7 +83,37 @@ def main() -> int:
         print(f"\nSnapshot updated: {SNAPSHOT.name}")
     else:
         print("\nSnapshot left unchanged (--check).")
+
+    print_changelog_snippet(diff)
     return 0
+
+
+def print_changelog_snippet(diff: list[str]) -> None:
+    """Print a ready-to-paste MFG_CHANGELOG entry for the deck diff."""
+    added = [line[1:].strip() for line in diff if line.startswith("+") and not line.startswith("+++")]
+    removed = [line[1:].strip() for line in diff if line.startswith("-") and not line.startswith("---")]
+    added = [line for line in added if line]
+    removed = [line for line in removed if line]
+
+    def quote(text: str) -> str:
+        text = text.replace("\\", "\\\\").replace('"', '\\"')
+        return text[:150]
+
+    changes = [f"Deck sync: {len(added)} line(s) added, {len(removed)} removed."]
+    changes += [f"Added: {line}" for line in added[:6]]
+    changes += [f"Removed: {line}" for line in removed[:6]]
+
+    today = datetime.date.today().isoformat()
+    print("\n/* ---- paste into MFG_CHANGELOG in src/mfg-data.js ---- */")
+    print("  {")
+    print("    version: MFG_CONFIG.updated,")
+    print(f'    date: "{today}",')
+    print("    changes: [")
+    for change in changes:
+        print(f'      "{quote(change)}",')
+    print("    ]")
+    print("  },")
+    print("/* ---- end snippet ---- */")
 
 
 if __name__ == "__main__":

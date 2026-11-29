@@ -1,0 +1,18 @@
+{
+  "name": "Service Study",
+  "short_name": "Service Study",
+  "description": "Private front-of-house menu study tool.",
+  "start_url": "/mfg",
+  "scope": "/mfg",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/mfg/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

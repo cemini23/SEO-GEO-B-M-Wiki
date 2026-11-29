@@ -6,6 +6,12 @@
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="googlebot" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f172a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Service Study">
+<link rel="manifest" href="/mfg/manifest.json">
 <title>Service Study</title>
 <style>
   :root {
@@ -118,6 +124,13 @@
   :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   .card-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
   .dcard-title { color: var(--accent); font-size: 1rem; font-weight: 700; }
+  /* Menu-update re-acknowledgment banner. */
+  .ack-banner { border: 1px solid var(--accent); border-left-width: 6px; background: linear-gradient(180deg, rgba(234,179,8,0.12), rgba(234,179,8,0.04)); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  .ack-head { font-weight: 800; color: var(--accent); margin-bottom: 8px; }
+  .ack-banner ul { margin: 0 0 12px; padding-left: 20px; font-size: 0.88rem; line-height: 1.55; }
+  .ack-banner li { margin-bottom: 4px; }
+  .ack-banner button { width: 100%; min-height: 44px; }
+  .ack-note { margin: 8px 0 0; font-size: 0.78rem; color: var(--muted); }
   /* Staff identity and menu version. */
   .staff-line { margin: 6px 0 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .staff-pill { display: inline-block; padding: 3px 10px; border-radius: 99px; background: var(--chip); color: var(--chip-text); font-size: 0.75rem; font-weight: 700; }
@@ -143,7 +156,7 @@
   .signature .sig-name { font-family: Georgia, "Times New Roman", serif; font-size: 1.25rem; margin-top: 4px; }
   @media print {
     body { background: #fff; color: #000; padding: 0; }
-    header, .tabs, .filters, #loading, #expired, #db-view, #quiz-view, #flash-view,
+    header, .tabs, .filters, #loading, #expired, #ack-banner, #db-view, #quiz-view, #flash-view,
     #missed-view, #ref-view, #steps-view, #exam-setup, #exam-active, .tiny-note {
       display: none !important;
     }
@@ -188,6 +201,13 @@
       <button type="button" role="tab" data-mode="exam" aria-selected="false">Test-Out</button>
     </div>
   </header>
+
+  <div id="ack-banner" class="ack-banner" hidden>
+    <div class="ack-head">Menu updated — <span id="ack-version">v2026-11-29</span></div>
+    <ul id="ack-changes"></ul>
+    <button type="button" id="ack-btn">I reviewed these menu updates</button>
+    <p class="ack-note" id="ack-note"></p>
+  </div>
 
   <div id="loading" class="card empty">Loading the study set…</div>
 
@@ -1851,6 +1871,7 @@
       btn.addEventListener("click", function () { setView(btn.getAttribute("data-mode")); });
     });
 
+    $("ack-btn").addEventListener("click", acknowledgeMenu);
     $("db-search").addEventListener("input", renderDb);
     ["db-pills", "ref-pills"].forEach(function (id) {
       $(id).addEventListener("click", function (e) {
@@ -2004,6 +2025,52 @@
     });
   }
 
+  // ------------------------------------------------------- menu re-acknowledge
+  function localAckVersion() {
+    try { return localStorage.getItem("mfg_ack_v1") || ""; } catch (err) { return ""; }
+  }
+  function renderAckBanner() {
+    var version = DATA.config.updated || (me && me.menuVersion) || "";
+    var banner = $("ack-banner");
+    var acknowledged = (me && me.acknowledgedVersion === version) || localAckVersion() === version;
+    if (!version || acknowledged) { banner.hidden = true; return; }
+    $("ack-version").textContent = "v" + version;
+    var entries = DATA.changelog || [];
+    var entry = entries.filter(function (c) { return c.version === version; })[0] || entries[0];
+    $("ack-changes").innerHTML = entry && entry.changes && entry.changes.length
+      ? entry.changes.map(function (line) { return "<li>" + esc(line) + "</li>"; }).join("")
+      : "<li>Review the latest menu deck with your trainer.</li>";
+    $("ack-note").textContent = me && me.name ? "Signed as " + me.name + "." : "";
+    banner.hidden = false;
+  }
+  function acknowledgeMenu() {
+    var version = DATA.config.updated;
+    var btn = $("ack-btn");
+    btn.disabled = true;
+    btn.textContent = "Saving…";
+    fetch("/mfg/api/acknowledge", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    }).then(function (res) {
+      return res.ok ? res.json() : null;
+    }).then(function (body) {
+      if (body && body.acknowledgedVersion) {
+        me = me || {};
+        me.acknowledgedVersion = body.acknowledgedVersion;
+      }
+      try { localStorage.setItem("mfg_ack_v1", version); } catch (err) { /* ignore */ }
+      $("ack-banner").hidden = true;
+    }).catch(function () {
+      try { localStorage.setItem("mfg_ack_v1", version); } catch (err) { /* ignore */ }
+      $("ack-banner").hidden = true;
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = "I reviewed these menu updates";
+    });
+  }
+
   // ------------------------------------------------------------------- boot
   function boot(data, identity) {
     me = identity || null;
@@ -2057,6 +2124,7 @@
     bind();
     $("loading").hidden = true;
     $("app").hidden = false;
+    renderAckBanner();
     setView("db");
   }
 
