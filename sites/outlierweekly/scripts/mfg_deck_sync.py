@@ -13,23 +13,38 @@ Usage:
 from __future__ import annotations
 
 import difflib
+import os
 import pathlib
 import sys
 import urllib.request
 
-DECK_ID = "REDACTED_MFG_DECK_ID"
-EXPORT_URL = f"https://docs.google.com/presentation/d/{DECK_ID}/export/txt"
+# The deck id is read from the environment so it never lands in the repository.
+# Usage: MFG_DECK_ID=<id> python3 scripts/mfg_deck_sync.py
+DECK_ID = os.environ.get("MFG_DECK_ID", "").strip()
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 SNAPSHOT = HERE / ".mfg-deck-snapshot.txt"
 
 
 def fetch() -> str:
-    request = urllib.request.Request(EXPORT_URL, headers={"User-Agent": "mfg-deck-sync/1"})
+    if not DECK_ID:
+        raise SystemExit(
+            "MFG_DECK_ID is not set.\n"
+            "Run: MFG_DECK_ID=<deck id> python3 scripts/mfg_deck_sync.py\n"
+            "The id is the long string between /d/ and /edit in the deck URL."
+        )
+    export_url = f"https://docs.google.com/presentation/d/{DECK_ID}/export/txt"
+    request = urllib.request.Request(export_url, headers={"User-Agent": "mfg-deck-sync/1"})
     with urllib.request.urlopen(request, timeout=60) as response:
+        content_type = response.headers.get_content_type()
         text = response.read().decode("utf-8", "replace")
-    if "Presentation" in text[:200] and "export" in text[:200]:
-        raise SystemExit("Deck export returned an error page. Check sharing settings.")
+    # A sign-in page, an error page or a redirect target is HTML. Writing that over
+    # the snapshot would destroy the baseline the next diff depends on.
+    if content_type == "text/html" or text.lstrip().startswith("<"):
+        raise SystemExit(
+            "Deck export returned HTML, not text (sign-in page, error page or bad id). "
+            "Snapshot left unchanged."
+        )
     return text
 
 

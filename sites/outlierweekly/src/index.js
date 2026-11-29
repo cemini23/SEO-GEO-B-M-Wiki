@@ -19,7 +19,23 @@ const SECURITY_HEADERS = {
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY",
 };
+
+// One normal form for routing: decoded, single slashes, no trailing slash, lower case.
+// Without this, "//mfg" or "/%6dfg/" fall through to the assets binding.
+function normalizePath(pathname) {
+  return stripTrailingSlash(String(pathname || "").replace(/\/+/g, "/")).toLowerCase();
+}
+
+function isWellFormedPath(pathname) {
+  try {
+    decodeURIComponent(pathname);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function stripTrailingSlash(pathname) {
   if (pathname.length > 1 && pathname.endsWith("/")) {
@@ -46,7 +62,7 @@ const UNLISTED_PREFIXES = ["/motek", "/boathouse"];
 const NOINDEX_HEADER = "noindex, nofollow, noarchive";
 
 function isUnlistedPath(pathname) {
-  const p = stripTrailingSlash(pathname).toLowerCase();
+  const p = normalizePath(pathname);
   return UNLISTED_PREFIXES.some((prefix) => p === prefix || p.startsWith(`${prefix}/`));
 }
 
@@ -65,7 +81,7 @@ const MFG_COOKIE_ATTRS = "HttpOnly; Secure; SameSite=Lax; Path=/mfg";
 const MFG_TEXT_ENCODER = new TextEncoder();
 
 function isMfgPath(pathname) {
-  const p = stripTrailingSlash(pathname).toLowerCase();
+  const p = normalizePath(pathname);
   return p === MFG_PREFIX || p.startsWith(`${MFG_PREFIX}/`);
 }
 
@@ -148,6 +164,7 @@ function mfgExpiredCookie() {
 
 function mfgNoStoreHeaders(extra) {
   return {
+    ...SECURITY_HEADERS,
     "Cache-Control": "no-store",
     "X-Robots-Tag": NOINDEX_HEADER,
     ...extra,
@@ -178,7 +195,7 @@ function mfgLoginPage(showError) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="googlebot" content="noindex, nofollow, noarchive">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="same-origin">
 <title>${name} — Study Access</title>
 <style>
   :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --accent:#eab308; --red:#ef4444; }
@@ -221,31 +238,42 @@ async function mfgFetchAsset(request, env, pathname) {
 
 async function handleMfg(request, env) {
   const url = new URL(request.url);
-  const pathname = stripTrailingSlash(url.pathname).toLowerCase();
+  const pathname = normalizePath(decodeURIComponent(url.pathname));
   const method = request.method.toUpperCase();
   const wantsJson = pathname === `${MFG_PREFIX}/data.json`;
 
-  // Reject a form POST that a browser sends from another site. Some browsers
-  // send "Origin: null" (privacy modes, sandboxed contexts), so only a header
-  // that parses to a different host is rejected; Referer is the fallback.
+  // CSRF: state-changing posts must come from our own origin.
+  // "Origin: null" is a real header value sent by sandboxed contexts, and it is
+  // not our origin, so it is rejected rather than treated as absent.
   if (method === "POST") {
-    const sourceHost = (value) => {
-      if (!value || value === "null") return "";
+    const forbidden = () =>
+      new Response("Forbidden", {
+        status: 403,
+        headers: mfgNoStoreHeaders({ "Content-Type": "text/plain; charset=utf-8" }),
+      });
+    const site = (request.headers.get("Sec-Fetch-Site") || "").toLowerCase();
+    if (site === "cross-site") return forbidden();
+
+    const origin = request.headers.get("Origin");
+    const referer = request.headers.get("Referer");
+    // "null" does not parse to a host, so it can never satisfy the same-origin
+    // requirement; such a request only passes if a same-host Referer backs it up.
+
+    const hostOf = (value) => {
+      if (!value) return "";
       try {
         return new URL(value).host;
       } catch {
         return "";
       }
     };
-    const originHost = sourceHost(request.headers.get("Origin"));
-    const refererHost = sourceHost(request.headers.get("Referer"));
-    const claimed = originHost || refererHost;
-    if (claimed && claimed !== url.host) {
-      return new Response("Forbidden", {
-        status: 403,
-        headers: mfgNoStoreHeaders({ "Content-Type": "text/plain; charset=utf-8" }),
-      });
+    const originHost = hostOf(origin);
+    const refererHost = hostOf(referer);
+    // A cross-host value is always refused, and at least one same-host value must exist.
+    if ((originHost && originHost !== url.host) || (refererHost && refererHost !== url.host)) {
+      return forbidden();
     }
+    if (originHost !== url.host && refererHost !== url.host) return forbidden();
   }
 
   if (method === "POST" && pathname === `${MFG_PREFIX}/login`) {
@@ -317,6 +345,7 @@ async function handleMfg(request, env) {
       const out = withSecurityHeaders(page);
       out.headers.set("X-Robots-Tag", NOINDEX_HEADER);
       out.headers.set("Cache-Control", "no-store");
+      out.headers.set("X-Frame-Options", "DENY");
       return out;
     }
     const showError = new URL(request.url).searchParams.get("error") === "1";
@@ -337,6 +366,8 @@ async function handleMfg(request, env) {
   const asset = await mfgFetchAsset(request, env, new URL(request.url).pathname);
   const out = withSecurityHeaders(asset);
   out.headers.set("X-Robots-Tag", NOINDEX_HEADER);
+  out.headers.set("Cache-Control", "no-store");
+  out.headers.set("X-Frame-Options", "DENY");
   return out;
 }
 
@@ -351,7 +382,18 @@ function withSecurityHeaders(response) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const { hostname, pathname } = url;
+    const { hostname } = url;
+    const rawPath = url.pathname;
+
+    // Percent-encoded and repeated-slash paths must not slip past the router.
+    // Decode once, reject malformed encodings, then route on the normal form.
+    if (!isWellFormedPath(rawPath)) {
+      return new Response("Bad Request", {
+        status: 400,
+        headers: mfgNoStoreHeaders({ "Content-Type": "text/plain; charset=utf-8" }),
+      });
+    }
+    const pathname = normalizePath(decodeURIComponent(rawPath));
 
     // Always land on HTTPS before any other hop (zone Always Use HTTPS
     // should also be on; this is belt-and-suspenders).
@@ -374,7 +416,7 @@ export default {
     }
 
     // Retired hubs: LP bot / harness → home. CXW/GEO slot became SPCX/Anthropic.
-    const retired = stripTrailingSlash(pathname);
+    const retired = pathname;
     if (
       retired === "/prediction-market-lp-bot" ||
       retired === "/agent-harness"
@@ -401,10 +443,9 @@ export default {
       // Only the bare page path is rewritten to its directory. Sub-assets such
       // as /boathouse/boathouse-data.js must reach the assets binding as-is,
       // otherwise they resolve to /boathouse/<file>/ and 404.
-      const root = stripTrailingSlash(pathname);
-      const isPage = UNLISTED_PREFIXES.includes(root.toLowerCase());
+      const isPage = UNLISTED_PREFIXES.includes(pathname);
       const assetUrl = new URL(request.url);
-      if (isPage) assetUrl.pathname = `${root}/`;
+      if (isPage) assetUrl.pathname = `${pathname}/`;
       const unlisted = await env.ASSETS.fetch(
         isPage ? new Request(assetUrl, request) : request
       );

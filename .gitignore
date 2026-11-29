@@ -70,3 +70,5 @@ caruso-source/
 sites/outlierweekly/.mfg-deck-snapshot.txt
 # MFG beverage data (unreleased beverage menu, worker-only)
 sites/outlierweekly/src/mfg-bev.js
+# Audit bundle for external review (contains the unreleased menu)
+sites/outlierweekly/mfg-audit-bundle.txt
