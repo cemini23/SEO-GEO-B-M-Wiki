@@ -335,8 +335,17 @@
   }
 
   // ------------------------------------------------------------- allergens
+  // "Egg" and "Eggs" are the same allergen; the vocabulary mixes sources.
+  function canonAllergen(a) {
+    return String(a || "").toLowerCase()
+      .replace(/\(.*?\)/g, "")
+      .replace(/[^a-z/ ]/g, "")
+      .trim()
+      .replace(/s$/, "");
+  }
   function has(dish, allergen) {
-    return dish.allergens.indexOf(allergen) !== -1;
+    var want = canonAllergen(allergen);
+    return (dish.allergens || []).some(function (a) { return canonAllergen(a) === want; });
   }
   // The deck renamed this allergen once already, so match any shellfish variant.
   function isShellfish(dish) {
@@ -1236,9 +1245,14 @@
       (data.bevSections || []).forEach(function (s) { if (secs.indexOf(s) === -1) secs.push(s); });
       data.sections = secs;
       var alg = {};
-      (data.allergens || []).forEach(function (a) { alg[a] = 1; });
-      data.bev.forEach(function (b) { (b.allergens || []).forEach(function (a) { alg[a] = 1; }); });
-      data.allergens = Object.keys(alg);
+      var addAlg = function (a) {
+        var key = canonAllergen(a);
+        if (!key) return;
+        if (!alg[key]) alg[key] = a;      // keep the first spelling, drop Egg/Eggs twins
+      };
+      (data.allergens || []).forEach(addAlg);
+      data.bev.forEach(function (b) { (b.allergens || []).forEach(addAlg); });
+      data.allergens = Object.keys(alg).map(function (k) { return alg[k]; });
     }
     DATA = data;
     document.title = data.config.displayName + " — " + data.config.subtitle;
