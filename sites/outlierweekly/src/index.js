@@ -582,7 +582,8 @@ async function mfgAdminRows(env) {
   return {
     staffRows: await read("SELECT * FROM staff"),
     attemptRows: await read("SELECT * FROM attempts"),
-    examRows: await read("SELECT * FROM exam_runs ORDER BY created_at DESC"),
+    // rowid breaks same-second ties so the newest insert always wins.
+    examRows: await read("SELECT * FROM exam_runs ORDER BY created_at DESC, rowid DESC"),
   };
 }
 
@@ -866,7 +867,8 @@ async function handleMfg(request, env) {
         headers: mfgNoStoreHeaders({ "Content-Type": "text/html; charset=utf-8" }),
       });
     }
-    const page = await mfgFetchAsset(request, env, `${MFG_PREFIX}/admin.html`);
+    // Fetch the extensionless path: the asset layer 307s "/x.html" back to "/x".
+    const page = await mfgFetchAsset(request, env, `${MFG_PREFIX}/admin`);
     const out = withSecurityHeaders(page);
     out.headers.set("X-Robots-Tag", NOINDEX_HEADER);
     out.headers.set("Cache-Control", "no-store");
@@ -1042,7 +1044,7 @@ async function handleMfg(request, env) {
       if (!db) return mfgJson(200, { exams: [] });
       try {
         const rows = await db
-          .prepare("SELECT * FROM exam_runs WHERE staff_id = ?1 ORDER BY created_at DESC LIMIT 50")
+          .prepare("SELECT * FROM exam_runs WHERE staff_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 50")
           .bind(session.staffId)
           .all();
         return mfgJson(200, { exams: (rows && rows.results) || [] });

@@ -8,9 +8,13 @@ const ADMIN_SECRET = "trainer-password";
 const ADMIN_HTML = "<!DOCTYPE html><title>dashboard</title><body>ADMIN SHELL</body>";
 
 const assets = {
+  lastPath: "",
   fetch: async (req) => {
     const p = new URL(req.url).pathname;
-    if (p === "/mfg/admin.html") return new Response(ADMIN_HTML, { status: 200, headers: { "Content-Type": "text/html" } });
+    assets.lastPath = p;
+    if (p === "/mfg/admin" || p === "/mfg/admin.html") {
+      return new Response(ADMIN_HTML, { status: 200, headers: { "Content-Type": "text/html" } });
+    }
     return new Response("APP SHELL", { status: 200, headers: { "Content-Type": "text/html" } });
   },
 };
@@ -147,6 +151,9 @@ ok("admin cookie marks isAdmin = 1", adminCookie.includes(".1."), adminCookie.sl
 
 const adminPage = await call("/mfg/admin", { headers: { Cookie: adminCookie } });
 ok("admin session gets the dashboard shell", adminPage.status === 200 && (await adminPage.text()).includes("ADMIN SHELL"));
+// The asset layer 307s ".html" paths back to the extensionless form; asking for
+// the .html path here would loop through the worker.
+ok("dashboard shell is fetched at the extensionless path", assets.lastPath === "/mfg/admin", assets.lastPath);
 
 // --- summary shape ----------------------------------------------------------
 const summaryRes = await call("/mfg/api/admin/summary", { headers: { Cookie: adminCookie } });
