@@ -338,6 +338,10 @@
   function has(dish, allergen) {
     return dish.allergens.indexOf(allergen) !== -1;
   }
+  // The deck renamed this allergen once already, so match any shellfish variant.
+  function isShellfish(dish) {
+    return (dish.allergens || []).some(function (a) { return /shellfish|mollusk/i.test(a); });
+  }
   function safeFlags(dish) {
     // An unconfirmed allergen line is not a safety claim.
     if (dish.allergenTentative) return ["Confirm"];
@@ -345,7 +349,7 @@
     if (!has(dish, "Gluten")) flags.push("GF");
     if (!has(dish, "Dairy")) flags.push("DF");
     if (!has(dish, "Tree Nuts")) flags.push("NF");
-    if (!has(dish, "Crustacean/Shellfish") && !has(dish, "Mollusk")) flags.push("Shellfish-Free");
+    if (!isShellfish(dish)) flags.push("Shellfish-Free");
     return flags;
   }
   function chips(list) {
@@ -659,14 +663,14 @@
     });
 
     // Scenario: severe nut and shellfish allergy, which dish is safe as-is.
-    var risky = ["Tree Nuts", "Crustacean/Shellfish", "Mollusk"];
+    var risky = ["Tree Nuts"];
     var unsafe = data.dishes.filter(function (d) {
-      return risky.some(function (a) { return has(d, a); });
+      return risky.some(function (a) { return has(d, a); }) || isShellfish(d);
     });
     // A dish whose allergen line is unconfirmed is never offered as "safe as-is".
     var safeDishes = data.dishes.filter(function (d) {
       if (d.allergenTentative) return false;
-      return !risky.some(function (a) { return has(d, a); });
+      return !risky.some(function (a) { return has(d, a); }) && !isShellfish(d);
     });
     var unsafeNames = unsafe.map(function (d) { return d.name; });
     var scenarioPicks = shuffle(safeDishes).slice(0, 6);
@@ -794,7 +798,7 @@
     if (safe.gf && has(dish, "Gluten")) return false;
     if (safe.df && has(dish, "Dairy")) return false;
     if (safe.nf && has(dish, "Tree Nuts")) return false;
-    if (safe.shellfish && (has(dish, "Crustacean/Shellfish") || has(dish, "Mollusk"))) return false;
+    if (safe.shellfish && isShellfish(dish)) return false;
     return true;
   }
 
