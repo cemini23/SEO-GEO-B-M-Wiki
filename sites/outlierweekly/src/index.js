@@ -9,6 +9,7 @@ import {
   MFG_STEPS,
   MFG_DISHES,
 } from "./mfg-data.js";
+import { MFG_BEV, MFG_BEV_SECTIONS } from "./mfg-bev.js";
 
 const SUBSTACK_BASE = "https://outlierweekly.substack.com";
 const APEX_HOST = "outlierweekly.com";
@@ -298,6 +299,8 @@ async function handleMfg(request, env) {
       allergens: MFG_ALLERGENS,
       steps: MFG_STEPS,
       dishes: MFG_DISHES,
+      bev: MFG_BEV,
+      bevSections: MFG_BEV_SECTIONS,
     };
     return new Response(JSON.stringify(payload), {
       status: 200,

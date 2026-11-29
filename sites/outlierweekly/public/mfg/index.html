@@ -147,6 +147,7 @@
         <option value="ALL">All topics</option>
         <option value="allergy">Allergies</option>
         <option value="ingredient">Ingredients</option>
+        <option value="beverage">Beverages</option>
         <option value="one">One-Liners</option>
         <option value="drop">Drop Lines</option>
         <option value="steps">Steps of Service</option>
@@ -251,6 +252,7 @@
     drop: ["drop", "dropdetail"],
     allergy: ["contains", "notcontains", "scenario", "mod"],
     ingredient: ["ingredient", "notingredient"],
+    beverage: ["tasting"],
     steps: ["member", "notmember", "sort"]
   };
 
@@ -642,6 +644,20 @@
       }
     });
 
+    // Beverage tasting notes: wine, beer and spirits carry a description instead
+    // of an ingredient build.
+    data.dishes.forEach(function (item) {
+      var taste = trim(item.tasting);
+      if (!taste) return;
+      var peers = (bySection[item.section] || []).filter(function (x) { return x.name !== item.name; });
+      if (peers.length < 3) return;
+      addQuestion(bank, {
+        id: "taste:" + item.name, kind: "tasting", kicker: "Tasting note", section: item.section,
+        dishName: item.name, prompt: "Which one matches this tasting note? " + taste,
+        correct: item.name, pool: peers.map(function (x) { return x.name; })
+      });
+    });
+
     // Scenario: severe nut and shellfish allergy, which dish is safe as-is.
     var risky = ["Tree Nuts", "Crustacean/Shellfish", "Mollusk"];
     var unsafe = data.dishes.filter(function (d) {
@@ -749,6 +765,7 @@
     return '' +
       '<div class="row"><b>One-liner:</b> ' + (trim(dish.oneLiner) ? esc(dish.oneLiner) : '<span class="muted">none printed</span>') + "</div>" +
       '<div class="row"><b>Drop line:</b> ' + (trim(dish.dropLine) ? esc(dish.dropLine) : '<span class="muted">none printed</span>') + "</div>" +
+      (trim(dish.tasting) ? '<div class="row"><b>Tasting:</b> ' + esc(dish.tasting) + "</div>" : "") +
       '<div class="row"><b>Allergens:</b> ' + chips(dish.allergens) + "</div>" +
       (trim(dish.mods) ? '<div class="row"><b>Mods:</b> ' + esc(dish.mods) + "</div>" : "") +
       (trim(dish.portionNote) ? '<div class="row"><b>Portion:</b> ' + esc(dish.portionNote) + "</div>" : "") +
@@ -793,6 +810,7 @@
         (d.tableside === true ? '<span class="badge">Tableside move</span>' : "") +
         '<div class="db-meta"><b>Section:</b> ' + esc(d.section) + "</div>" +
         (trim(d.oneLiner) ? '<div class="db-meta">' + esc(d.oneLiner) + "</div>" : "") +
+        (trim(d.tasting) ? '<div class="db-meta">' + esc(d.tasting) + "</div>" : "") +
         (trim(d.dropLine) ? '<div class="db-meta"><b>Drop:</b> ' + esc(d.dropLine) + "</div>" : "") +
         '<div class="db-meta">' + chips(d.allergens) + "</div>" +
         (trim(d.mods) ? '<div class="db-meta"><b>Mods:</b> ' + esc(d.mods) + "</div>" : "") +
@@ -916,6 +934,7 @@
         var backParts = [];
         if (d.tableside === true) backParts.push('<span class="badge">Tableside move</span>');
         if (trim(d.oneLiner)) backParts.push("<div><b>One-liner:</b> " + esc(d.oneLiner) + "</div>");
+        if (trim(d.tasting)) backParts.push("<div><b>Tasting:</b> " + esc(d.tasting) + "</div>");
         if (trim(d.dropLine)) backParts.push("<div><b>Drop line:</b> " + esc(d.dropLine) + "</div>");
         backParts.push("<div><b>Allergens:</b> " + chips(d.allergens) + "</div>");
         if (trim(d.mods)) backParts.push("<div><b>Mods:</b> " + esc(d.mods) + "</div>");
@@ -1205,6 +1224,18 @@
 
   // ------------------------------------------------------------------- boot
   function boot(data) {
+    // The beverage matrix ships in the same payload. Fold it into the dish
+    // list so the database, filters and question builders all see it.
+    if (data.bev && data.bev.length) {
+      data.dishes = data.dishes.concat(data.bev);
+      var secs = data.sections.slice();
+      (data.bevSections || []).forEach(function (s) { if (secs.indexOf(s) === -1) secs.push(s); });
+      data.sections = secs;
+      var alg = {};
+      (data.allergens || []).forEach(function (a) { alg[a] = 1; });
+      data.bev.forEach(function (b) { (b.allergens || []).forEach(function (a) { alg[a] = 1; }); });
+      data.allergens = Object.keys(alg);
+    }
     DATA = data;
     document.title = data.config.displayName + " — " + data.config.subtitle;
     $("hdr-sub").textContent = data.config.subtitle;

@@ -68,3 +68,5 @@ sites/outlierweekly/src/mfg-data.local.js
 caruso-source/
 # Local snapshot of the MFG training deck (menu text, never committed)
 sites/outlierweekly/.mfg-deck-snapshot.txt
+# MFG beverage data (unreleased beverage menu, worker-only)
+sites/outlierweekly/src/mfg-bev.js
