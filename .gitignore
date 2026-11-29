@@ -72,3 +72,5 @@ sites/outlierweekly/.mfg-deck-snapshot.txt
 sites/outlierweekly/src/mfg-bev.js
 # Audit bundle for external review (contains the unreleased menu)
 sites/outlierweekly/mfg-audit-bundle.txt
+# Manager memo on deck discrepancies (references unreleased menu items)
+sites/outlierweekly/mfg-deck-discrepancies.md
