@@ -68,12 +68,49 @@
   .ok { color: var(--green); font-weight: 700; }
   .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
   .filters select { max-width: 100%; }
+  .filters input { padding: 11px 12px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text); font-size: 1rem; min-height: 44px; min-width: 0; flex: 1 1 220px; }
+  .filters input:focus { outline: none; border-color: var(--accent); }
+  .chip { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 0.68rem; font-weight: 700; background: var(--chip); color: var(--chip-text); }
   .heat-row { display: grid; grid-template-columns: minmax(90px, 160px) 1fr auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 0.86rem; }
   .heat-row .bar { grid-column: auto; }
   .error-panel { text-align: center; padding: 40px 18px; }
   .error-panel a { color: var(--accent); display: inline-flex; align-items: center; min-height: 44px; }
   .tiny-note { color: var(--muted); font-size: 0.78rem; margin-top: 26px; text-align: center; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  /* Top-level views and the menu editor. */
+  .tabs { display: flex; min-width: 0; max-width: 100%; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 16px; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: 0 0 auto; }
+  .tabs button.active { background: var(--accent); color: #000; border-color: var(--accent); }
+  .edit-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
+  .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; min-width: 0; }
+  .field label { font-size: 0.78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .field input, .field select, .field textarea { width: 100%; font-size: 1rem; padding: 11px 12px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text); min-height: 44px; }
+  .field textarea { min-height: 84px; resize: vertical; line-height: 1.45; }
+  .field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--accent); }
+  .allergen-grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
+  .allergen-grid label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; background: #0f172a; font-size: 0.85rem; text-transform: none; letter-spacing: 0; color: var(--text); font-weight: 500; cursor: pointer; }
+  .allergen-grid input { width: 20px; height: 20px; min-height: 20px; }
+  .item-list { max-height: 460px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; }
+  .item-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--text); white-space: normal; min-height: 54px; }
+  .item-row:hover { background: #0f172a; }
+  .item-row.active { background: rgba(234,179,8,0.14); }
+  .item-row .it-name { font-weight: 700; }
+  .item-row .it-meta { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+  .item-row .it-chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .status-pill { padding: 2px 8px; border-radius: 99px; font-size: 0.68rem; font-weight: 800; background: var(--chip); color: var(--chip-text); }
+  .status-pill.edited { background: rgba(56,189,248,0.2); color: #bae6fd; }
+  .status-pill.custom { background: rgba(34,197,94,0.18); color: #bbf7d0; }
+  .status-pill.hidden { background: rgba(239,68,68,0.2); color: #fecaca; }
+  .publish-row { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .check-row { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; font-size: 0.88rem; line-height: 1.45; }
+  .check-row input { width: 22px; height: 22px; min-height: 22px; margin-top: 2px; flex: 0 0 auto; }
+  .editor-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .editor-actions button { flex: 1 1 180px; }
+  .danger { border-color: var(--red); color: #fecaca; }
+  .editor-note { font-size: 0.82rem; color: var(--muted); min-height: 18px; }
+  .editor-note.ok { color: var(--green); }
+  .editor-note.bad { color: var(--red); }
   @media (max-width: 480px) {
     body { padding: 12px; }
     h1 { font-size: 1.1rem; }
@@ -106,13 +143,18 @@
     </div>
   </header>
 
+  <nav class="tabs" id="admin-tabs" role="tablist">
+    <button type="button" role="tab" data-view="readiness" class="active" aria-selected="true">Readiness &amp; Lineup</button>
+    <button type="button" role="tab" data-view="editor" aria-selected="false">Menu Editor</button>
+  </nav>
+
   <div id="locked" class="card error-panel" hidden>
     <h2>Session expired</h2>
     <p class="muted">The dashboard is locked again.</p>
     <p><a href="/mfg/admin">Sign in as a trainer</a></p>
   </div>
 
-  <main id="dash" hidden>
+  <main id="view-readiness" hidden>
     <div class="kpis" id="kpis"></div>
 
     <section class="card">
@@ -159,6 +201,126 @@
 
     <p class="tiny-note">Private trainer dashboard. Not indexed. Not linked from the site.</p>
   </main>
+
+  <main id="view-editor" hidden>
+    <section class="card">
+      <h2 style="margin:0;">Menu Editor <span class="muted small" id="editor-version"></span></h2>
+      <p class="muted small" style="margin:4px 0 12px;">Changes publish to /mfg immediately. The bundled deck stays the baseline, so Revert always restores it.</p>
+      <div class="filters">
+        <input type="text" id="editor-search" placeholder="Search name or section" aria-label="Search menu items">
+        <select id="editor-section" aria-label="Filter by section"></select>
+        <select id="editor-status" aria-label="Filter by status">
+          <option value="ALL">All statuses</option>
+          <option value="edited">Edited / Custom</option>
+          <option value="hidden">Hidden / 86'd</option>
+        </select>
+        <button type="button" id="editor-add-dish">+ Add Dish</button>
+        <button type="button" id="editor-add-drink">+ Add Drink</button>
+      </div>
+    </section>
+
+    <div class="edit-grid">
+      <section class="card">
+        <div id="editor-list" class="item-list"></div>
+        <p class="muted small" id="editor-count"></p>
+      </section>
+
+      <section class="card">
+        <h2 id="editor-form-title">Select an item</h2>
+        <form id="editor-form">
+          <div class="field">
+            <label for="ed-name">Name</label>
+            <input id="ed-name" type="text" maxlength="100" required>
+          </div>
+          <div class="field">
+            <label for="ed-section">Section</label>
+            <select id="ed-section"></select>
+          </div>
+          <div class="field" id="ed-kind-wrap" hidden>
+            <label for="ed-kind">Kind</label>
+            <select id="ed-kind">
+              <option value="cocktail">Cocktail</option>
+              <option value="wine">Wine</option>
+              <option value="beer">Beer</option>
+              <option value="spirit">Spirit</option>
+              <option value="tea">Tea</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ed-oneLiner">One-liner</label>
+            <textarea id="ed-oneLiner" maxlength="400"></textarea>
+          </div>
+          <div class="field" id="ed-drop-wrap">
+            <label for="ed-dropLine">Drop line</label>
+            <input id="ed-dropLine" type="text" maxlength="200">
+          </div>
+          <div class="field" id="ed-tasting-wrap" hidden>
+            <label for="ed-tasting">Tasting notes</label>
+            <textarea id="ed-tasting" maxlength="400"></textarea>
+          </div>
+          <div class="field">
+            <label for="ed-ingredients">Ingredients</label>
+            <textarea id="ed-ingredients" maxlength="600"></textarea>
+          </div>
+          <div class="field">
+            <label>Allergens</label>
+            <div class="allergen-grid" id="ed-allergens"></div>
+          </div>
+          <div class="field" id="ed-detail-wrap">
+            <label for="ed-allergenDetail">Allergen detail</label>
+            <textarea id="ed-allergenDetail" maxlength="600"></textarea>
+          </div>
+          <div class="field">
+            <label for="ed-service">Mise en place / Service</label>
+            <input id="ed-service" type="text" maxlength="300">
+          </div>
+          <div class="field" id="ed-portion-wrap">
+            <label for="ed-portionNote">Portion note</label>
+            <input id="ed-portionNote" type="text" maxlength="200">
+          </div>
+          <div class="field" id="ed-price-wrap" hidden>
+            <label for="ed-price">Price</label>
+            <input id="ed-price" type="text" maxlength="40">
+          </div>
+          <div class="field">
+            <label for="ed-notes">Notes</label>
+            <textarea id="ed-notes" maxlength="600"></textarea>
+          </div>
+          <div class="field" id="ed-tableside-wrap">
+            <label class="check-row"><input type="checkbox" id="ed-tableside"> Tableside move</label>
+          </div>
+          <div class="field" id="ed-alcohol-wrap" hidden>
+            <label class="check-row"><input type="checkbox" id="ed-alcohol"> Contains alcohol</label>
+          </div>
+
+          <div class="publish-row">
+            <div class="field">
+              <label for="ed-summary">Change summary (shown to staff)</label>
+              <input id="ed-summary" type="text" maxlength="300" placeholder="Updated <name>">
+            </div>
+            <label class="check-row"><input type="checkbox" id="ed-reack" checked> Require staff re-acknowledgment</label>
+            <div class="editor-actions">
+              <button type="button" class="primary" id="ed-save">Save &amp; Publish Live</button>
+              <button type="button" class="danger" id="ed-delete">Hide / 86 Item</button>
+              <button type="button" id="ed-revert" hidden>Revert to Deck Baseline</button>
+            </div>
+            <p class="editor-note" id="editor-note" aria-live="polite"></p>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Live change history</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>When</th><th>Version</th><th>Item</th><th>Summary</th><th>By</th><th>Re-ack</th></tr></thead>
+          <tbody id="editor-history"></tbody>
+        </table>
+      </div>
+    </section>
+    <p class="tiny-note">Private trainer dashboard. Not indexed. Not linked from the site.</p>
+  </main>
 </div>
 
 <script>
@@ -197,7 +359,7 @@
   function pctText(value) { return value === null || value === undefined ? "—" : value + "%"; }
 
   function showLocked() {
-    $("dash").hidden = true;
+    $("view-readiness").hidden = true;
     $("locked").hidden = false;
     $("generated").textContent = "Locked.";
   }
@@ -213,7 +375,7 @@
         if (!body) return;
         summary = body;
         $("locked").hidden = true;
-        $("dash").hidden = false;
+        $("view-readiness").hidden = false;
         $("menu-version").textContent = "v" + body.menuVersion;
         $("generated").textContent = "Generated " + new Date().toLocaleString() + " · menu " + body.menuVersion;
         renderKpis();
@@ -404,7 +566,365 @@
     });
   }
 
+  // ------------------------------------------------------------ menu editor
+  var menuData = null;
+  var selectedKey = null;
+  var selectedType = "dish";
+  var currentView = "readiness";
+
+  function val(id) { return $(id).value.trim(); }
+  function setVal(id, value) { $(id).value = value == null ? "" : value; }
+  function note(text, kind) {
+    var el = $("editor-note");
+    el.textContent = text || "";
+    el.className = "editor-note" + (kind ? " " + kind : "");
+  }
+
+  function switchView(name) {
+    currentView = name;
+    $("view-readiness").hidden = name !== "readiness";
+    $("view-editor").hidden = name !== "editor";
+    Array.prototype.forEach.call(document.querySelectorAll("#admin-tabs button"), function (btn) {
+      var on = btn.getAttribute("data-view") === name;
+      btn.className = on ? "active" : "";
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    if (name === "editor" && !menuData) loadMenu();
+  }
+
+  function loadMenu() {
+    fetch("/mfg/api/admin/menu", { credentials: "same-origin", cache: "no-store", headers: { "Accept": "application/json" } })
+      .then(function (res) {
+        if (res.status === 401) { showLocked(); return null; }
+        if (!res.ok) throw new Error("menu failed");
+        return res.json();
+      })
+      .then(function (body) {
+        if (!body) return;
+        menuData = body;
+        $("editor-version").textContent = "v" + body.menuVersion;
+        renderSectionFilter();
+        renderAllergenGrid();
+        renderEditorList();
+        renderHistory();
+      })
+      .catch(function () { note("Could not load the menu editor data.", "bad"); });
+  }
+
+  function renderSectionFilter() {
+    var select = $("editor-section");
+    var keep = select.value || "ALL";
+    var all = menuData.sections.concat(menuData.bevSections);
+    var seen = {};
+    var opts = ['<option value="ALL">All sections</option>'];
+    all.forEach(function (section) {
+      if (seen[section]) return;
+      seen[section] = true;
+      opts.push('<option value="' + esc(section) + '">' + esc(section) + "</option>");
+    });
+    select.innerHTML = opts.join("");
+    select.value = seen[keep] || keep === "ALL" ? keep : "ALL";
+    if (!select.value) select.value = "ALL";
+  }
+
+  function renderAllergenGrid() {
+    $("ed-allergens").innerHTML = menuData.allergens.map(function (name) {
+      return '<label><input type="checkbox" data-allergen="' + esc(name) + '"> ' + esc(name) + "</label>";
+    }).join("");
+  }
+
+  function statusOf(item) {
+    if (item.isDeleted) return "hidden";
+    if (item.isCustom) return "custom";
+    if (item.isOverridden) return "edited";
+    return "baseline";
+  }
+
+  function editorItems() {
+    var needle = val("editor-search").toLowerCase();
+    var section = $("editor-section").value;
+    var status = $("editor-status").value;
+    return menuData.items.filter(function (item) {
+      var st = statusOf(item);
+      if (section !== "ALL" && item.data.section !== section) return false;
+      if (status === "edited" && st !== "edited" && st !== "custom") return false;
+      if (status === "hidden" && st !== "hidden") return false;
+      if (needle) {
+        var hay = [item.data.name, item.data.section, item.data.ingredients].join(" ").toLowerCase();
+        if (hay.indexOf(needle) === -1) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderEditorList() {
+    var items = editorItems();
+    $("editor-list").innerHTML = items.map(function (item) {
+      var st = statusOf(item);
+      var chips = (item.data.allergens || []).slice(0, 4).map(function (a) {
+        return '<span class="chip">' + esc(a) + "</span>";
+      }).join("");
+      var more = (item.data.allergens || []).length > 4 ? '<span class="chip">+' + ((item.data.allergens || []).length - 4) + "</span>" : "";
+      return '<button type="button" class="item-row' + (item.itemKey === selectedKey ? " active" : "") + '" data-key="' + esc(item.itemKey) + '">' +
+        "<div><div class=\"it-name\">" + esc(item.data.name) + "</div>" +
+        '<div class="it-meta">' + esc(item.itemType === "dish" ? "Dish" : "Drink") + " · " + esc(item.data.section) + "</div>" +
+        '<div class="it-chips">' + chips + more +
+        '<span class="status-pill ' + esc(st) + '">' + esc(st === "baseline" ? "Baseline" : st === "edited" ? "Edited" : st === "custom" ? "Custom" : "Hidden") + "</span>" +
+        "</div></div>" +
+        "</button>";
+    }).join("");
+    $("editor-count").textContent = items.length + " of " + menuData.items.length + " items";
+  }
+
+  function checkedAllergens() {
+    var out = [];
+    Array.prototype.forEach.call(document.querySelectorAll("#ed-allergens input[data-allergen]"), function (box) {
+      if (box.checked) out.push(box.getAttribute("data-allergen"));
+    });
+    return out;
+  }
+  function setAllergens(list) {
+    var set = {};
+    (list || []).forEach(function (a) { set[a] = true; });
+    Array.prototype.forEach.call(document.querySelectorAll("#ed-allergens input[data-allergen]"), function (box) {
+      box.checked = !!set[box.getAttribute("data-allergen")];
+    });
+  }
+
+  function fillSectionOptions(type, current) {
+    var sections = type === "dish" ? menuData.sections : menuData.bevSections;
+    $("ed-section").innerHTML = sections.map(function (s) {
+      return '<option value="' + esc(s) + '">' + esc(s) + "</option>";
+    }).join("");
+    if (current && sections.indexOf(current) !== -1) $("ed-section").value = current;
+  }
+
+  function showItem(key) {
+    var item = menuData.items.filter(function (i) { return i.itemKey === key; })[0];
+    if (!item) return;
+    selectedKey = item.itemKey;
+    selectedType = item.itemType;
+    var data = item.data;
+    $("editor-form-title").textContent = data.name + " · " + (item.itemType === "dish" ? "Dish" : "Drink");
+    fillSectionOptions(item.itemType, data.section);
+    setVal("ed-name", data.name);
+    setVal("ed-oneLiner", data.oneLiner);
+    setVal("ed-ingredients", data.ingredients);
+    setVal("ed-service", data.service);
+    setVal("ed-notes", data.notes);
+    setAllergens(data.allergens);
+    var isDish = item.itemType === "dish";
+    $("ed-drop-wrap").hidden = !isDish;
+    $("ed-detail-wrap").hidden = !isDish;
+    $("ed-portion-wrap").hidden = !isDish;
+    $("ed-tableside-wrap").hidden = !isDish;
+    $("ed-kind-wrap").hidden = isDish;
+    $("ed-tasting-wrap").hidden = isDish;
+    $("ed-price-wrap").hidden = isDish;
+    $("ed-alcohol-wrap").hidden = isDish;
+    if (isDish) {
+      setVal("ed-dropLine", data.dropLine);
+      setVal("ed-allergenDetail", data.allergenDetail);
+      setVal("ed-portionNote", data.portionNote);
+      $("ed-tableside").checked = data.tableside === true;
+    } else {
+      $("ed-kind").value = data.kind || "cocktail";
+      setVal("ed-tasting", data.tasting);
+      setVal("ed-price", data.price);
+      $("ed-alcohol").checked = data.alcohol === true;
+    }
+    $("ed-summary").value = "";
+    $("ed-reack").checked = true;
+    var st = statusOf(item);
+    $("ed-delete").textContent = st === "hidden" ? "Restore" : (st === "custom" ? "Delete Item" : "Hide / 86 Item");
+    $("ed-revert").hidden = !(item.isOverridden && !item.isCustom);
+    renderEditorList();
+  }
+
+  function addItem(type) {
+    selectedKey = null;
+    selectedType = type;
+    var isDish = type === "dish";
+    $("editor-form-title").textContent = isDish ? "New dish" : "New drink";
+    fillSectionOptions(type, null);
+    ["ed-name", "ed-oneLiner", "ed-ingredients", "ed-service", "ed-notes", "ed-dropLine",
+      "ed-allergenDetail", "ed-portionNote", "ed-tasting", "ed-price", "ed-summary"].forEach(function (id) { setVal(id, ""); });
+    setAllergens([]);
+    $("ed-tableside").checked = false;
+    $("ed-alcohol").checked = false;
+    $("ed-kind").value = "cocktail";
+    $("ed-reack").checked = true;
+    $("ed-drop-wrap").hidden = !isDish;
+    $("ed-detail-wrap").hidden = !isDish;
+    $("ed-portion-wrap").hidden = !isDish;
+    $("ed-tableside-wrap").hidden = !isDish;
+    $("ed-kind-wrap").hidden = isDish;
+    $("ed-tasting-wrap").hidden = isDish;
+    $("ed-price-wrap").hidden = isDish;
+    $("ed-alcohol-wrap").hidden = isDish;
+    $("ed-delete").textContent = "Hide / 86 Item";
+    $("ed-revert").hidden = true;
+    note("Fill the fields, then Save & Publish Live.", "");
+    renderEditorList();
+  }
+
+  function readForm() {
+    var data = {
+      name: val("ed-name"),
+      section: val("ed-section"),
+      oneLiner: val("ed-oneLiner"),
+      ingredients: val("ed-ingredients"),
+      allergens: checkedAllergens(),
+      service: val("ed-service"),
+      notes: val("ed-notes"),
+    };
+    if (selectedType === "dish") {
+      data.dropLine = val("ed-dropLine");
+      data.allergenDetail = val("ed-allergenDetail");
+      data.portionNote = val("ed-portionNote");
+      data.tableside = $("ed-tableside").checked;
+    } else {
+      data.kind = $("ed-kind").value;
+      data.tasting = val("ed-tasting");
+      data.price = val("ed-price");
+      data.alcohol = $("ed-alcohol").checked;
+    }
+    return data;
+  }
+
+  function saveItem() {
+    if (!menuData) return;
+    var data = readForm();
+    if (!data.name) { note("A name is required.", "bad"); return; }
+    var btn = $("ed-save");
+    btn.disabled = true;
+    note("Publishing…", "");
+    fetch("/mfg/api/admin/menu/save", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        itemType: selectedType,
+        itemKey: selectedKey,
+        data: data,
+        changeSummary: val("ed-summary"),
+        requireReack: $("ed-reack").checked,
+      }),
+    }).then(function (res) {
+      if (res.status === 401) { showLocked(); return null; }
+      return res.json().then(function (body) { return { status: res.status, body: body }; });
+    }).then(function (result) {
+      btn.disabled = false;
+      if (!result) return;
+      if (result.status !== 200) {
+        note((result.body && result.body.error) || "Could not save.", "bad");
+        return;
+      }
+      note("Published. Live version v" + result.body.menuVersion + ".", "ok");
+      var key = result.body.itemKey;
+      loadMenu();
+      selectedKey = key;
+      window.setTimeout(function () { showItem(key); }, 350);
+    }).catch(function () {
+      btn.disabled = false;
+      note("Network error. Nothing was published.", "bad");
+    });
+  }
+
+  function deleteItem() {
+    if (!menuData || !selectedKey) { note("Select an item first.", "bad"); return; }
+    var item = menuData.items.filter(function (i) { return i.itemKey === selectedKey; })[0];
+    if (!item) return;
+    if (item.isDeleted) { revertItem(); return; }
+    var isCustom = item.isCustom;
+    var message = isCustom
+      ? "Delete " + item.data.name + " permanently?"
+      : "Hide " + item.data.name + " (86) from the live menu?";
+    if (!window.confirm(message)) return;
+    fetch("/mfg/api/admin/menu/delete", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ itemKey: selectedKey, requireReack: $("ed-reack").checked }),
+    }).then(function (res) {
+      if (res.status === 401) { showLocked(); return null; }
+      return res.json();
+    }).then(function (body) {
+      if (!body || !body.ok) { note("Could not update this item.", "bad"); return; }
+      note((isCustom ? "Deleted." : "Hidden (86).") + " Live version v" + body.menuVersion + ".", "ok");
+      loadMenu();
+      if (isCustom) selectedKey = null;
+    }).catch(function () { note("Network error.", "bad"); });
+  }
+
+  function revertItem() {
+    if (!menuData || !selectedKey) return;
+    if (!window.confirm("Revert this item to the bundled deck baseline?")) return;
+    fetch("/mfg/api/admin/menu/revert", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ itemKey: selectedKey }),
+    }).then(function (res) {
+      if (res.status === 401) { showLocked(); return null; }
+      return res.json();
+    }).then(function (body) {
+      if (!body || !body.ok) { note("Could not revert this item.", "bad"); return; }
+      note("Reverted to the deck baseline.", "ok");
+      loadMenu();
+      var key = selectedKey;
+      window.setTimeout(function () { showItem(key); }, 350);
+    }).catch(function () { note("Network error.", "bad"); });
+  }
+
+  function renderHistory() {
+    var rows = (menuData.changelog || []).slice(0, 30);
+    $("editor-history").innerHTML = rows.map(function (entry) {
+      var when = entry.date || String(entry.version || "").slice(0, 10);
+      return "<tr>" +
+        "<td>" + esc(when) + "</td>" +
+        "<td>v" + esc(entry.version) + "</td>" +
+        "<td>" + esc(entry.itemName || (entry.changes || [])[0] || "") + "</td>" +
+        "<td>" + esc((entry.changes || []).join(" · ")) + "</td>" +
+        "<td>" + esc(entry.updatedBy || "Deck sync") + "</td>" +
+        "<td>" + (entry.requireReack === false ? "No" : "Yes") + "</td>" +
+        "</tr>";
+    }).join("") || '<tr><td colspan="6" class="muted">No changes yet.</td></tr>';
+  }
+
+  function bindEditor() {
+    Array.prototype.forEach.call(document.querySelectorAll("#admin-tabs button"), function (btn) {
+      btn.addEventListener("click", function () { switchView(btn.getAttribute("data-view")); });
+    });
+    $("editor-search").addEventListener("input", renderEditorList);
+    $("editor-section").addEventListener("change", renderEditorList);
+    $("editor-status").addEventListener("change", renderEditorList);
+    $("editor-add-dish").addEventListener("click", function () { addItem("dish"); });
+    $("editor-add-drink").addEventListener("click", function () { addItem("bev"); });
+    $("editor-list").addEventListener("click", function (e) {
+      var row = e.target.closest("[data-key]");
+      if (!row) return;
+      note("");
+      showItem(row.getAttribute("data-key"));
+    });
+    // Any content change implies a re-ack unless the trainer unticks it.
+    $("editor-form").addEventListener("input", function (e) {
+      if (e.target.id === "ed-summary" || e.target.id === "ed-reack") return;
+      $("ed-reack").checked = true;
+    });
+    $("ed-alcohol").addEventListener("change", function () {
+      if (!this.checked) {
+        var box = document.querySelector('#ed-allergens input[data-allergen="Alcohol"]');
+        if (box) box.checked = false;
+      }
+    });
+    $("ed-save").addEventListener("click", saveItem);
+    $("ed-delete").addEventListener("click", deleteItem);
+    $("ed-revert").addEventListener("click", revertItem);
+  }
+
   bind();
+  bindEditor();
   load();
 })();
 </script>

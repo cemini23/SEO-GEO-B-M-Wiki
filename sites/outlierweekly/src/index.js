@@ -568,6 +568,223 @@ function mfgAdminLoginPage(errorCode) {
 </html>`;
 }
 
+// ---------------------------------------------------------------------------
+// Live menu. The bundled modules stay the immutable baseline; D1 holds only
+// overrides. With no binding, every read falls back to the bundled deck.
+// ---------------------------------------------------------------------------
+
+function mfgClone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function mfgAllergenKey(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+let MFG_ALLERGEN_VOCAB = null;
+function mfgAllergenVocab() {
+  if (MFG_ALLERGEN_VOCAB) return MFG_ALLERGEN_VOCAB;
+  const map = {};
+  const add = (raw) => {
+    const key = mfgAllergenKey(raw);
+    if (!key || map[key]) return;
+    map[key] = String(raw).trim();
+  };
+  MFG_ALLERGENS.forEach(add);
+  MFG_BEV.forEach((b) => (b.allergens || []).forEach(add));
+  add("Stone Fruit");
+  MFG_ALLERGEN_VOCAB = Object.keys(map).map((key) => map[key]);
+  return MFG_ALLERGEN_VOCAB;
+}
+
+function mfgCanonicalizeAllergens(list) {
+  const byKey = {};
+  mfgAllergenVocab().forEach((a) => { byKey[mfgAllergenKey(a)] = a; });
+  const allergens = [];
+  const unknown = [];
+  (Array.isArray(list) ? list : []).forEach((raw) => {
+    const key = mfgAllergenKey(raw);
+    if (!key) return;
+    if (byKey[key]) {
+      if (!allergens.includes(byKey[key])) allergens.push(byKey[key]);
+    } else {
+      unknown.push(String(raw).slice(0, 60));
+    }
+  });
+  return { allergens, unknown };
+}
+
+function mfgParseJsonObject(text) {
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === "object" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function mfgMergeMenu(baseline, type, overrides) {
+  const prefix = `${type}:`;
+  const byKey = {};
+  overrides.forEach((o) => {
+    if (String(o.item_type) === type) byKey[String(o.item_key)] = o;
+  });
+  const out = [];
+  const used = {};
+  baseline.forEach((item) => {
+    const key = prefix + item.name;
+    const row = byKey[key];
+    used[key] = true;
+    if (row) {
+      if (String(row.action) === "delete") return;
+      const data = mfgParseJsonObject(row.payload_json);
+      if (data && data.name) { out.push(data); return; }
+    }
+    out.push(mfgClone(item));
+  });
+  Object.keys(byKey).forEach((key) => {
+    if (used[key]) return;
+    const row = byKey[key];
+    if (String(row.action) !== "upsert") return;
+    const data = mfgParseJsonObject(row.payload_json);
+    if (data && data.name) out.push(data);
+  });
+  return out;
+}
+
+export async function getCurrentMenuVersion(env) {
+  // No active overrides means the menu is the bundled deck again, so the live
+  // version falls back to the deck version and staff stop being asked to re-ack.
+  const count = await mfgDbFirst(env, "SELECT COUNT(*) AS n FROM menu_overrides", []);
+  if (!count || Number(count.n) === 0) return MFG_CONFIG.updated;
+  const row = await mfgDbFirst(
+    env,
+    "SELECT version FROM menu_changelog WHERE require_reack = 1 ORDER BY created_at DESC, id DESC LIMIT 1",
+    []
+  );
+  return row && row.version ? String(row.version) : MFG_CONFIG.updated;
+}
+
+export async function getLiveMenuData(env) {
+  const dishes = mfgClone(MFG_DISHES);
+  const bev = mfgClone(MFG_BEV);
+  const changelog = mfgClone(MFG_CHANGELOG);
+  const config = mfgClone(MFG_CONFIG);
+
+  let overrides = [];
+  let changelogRows = [];
+  const db = mfgDb(env);
+  if (db) {
+    try {
+      const result = await db.prepare("SELECT * FROM menu_overrides").all();
+      overrides = (result && result.results) || [];
+    } catch { overrides = []; }
+    try {
+      const result = await db.prepare("SELECT * FROM menu_changelog ORDER BY created_at DESC, id DESC").all();
+      changelogRows = (result && result.results) || [];
+    } catch { changelogRows = []; }
+  }
+
+  // Same rule as getCurrentMenuVersion: an empty override table means the
+  // bundled deck is live, whatever the audit history says.
+  const liveVersionRow = changelogRows.find((row) => Number(row.require_reack) === 1);
+  const liveVersion = overrides.length === 0
+    ? MFG_CONFIG.updated
+    : (liveVersionRow && liveVersionRow.version ? String(liveVersionRow.version) : MFG_CONFIG.updated);
+  config.updated = liveVersion;
+
+  const editorLog = changelogRows
+    .filter((row) => String(row.summary || "").trim())
+    .map((row) => ({
+      version: String(row.version || ""),
+      date: String(row.version || "").slice(0, 10),
+      changes: [String(row.summary)],
+      itemName: String(row.item_name || ""),
+      updatedBy: String(row.updated_by || ""),
+      requireReack: Number(row.require_reack) === 1,
+    }));
+
+  return {
+    config,
+    dishes: mfgMergeMenu(dishes, "dish", overrides),
+    bev: mfgMergeMenu(bev, "bev", overrides),
+    changelog: editorLog.concat(changelog),
+    sections: MFG_SECTIONS.slice(),
+    bevSections: MFG_BEV_SECTIONS.slice(),
+    allergens: mfgAllergenVocab(),
+  };
+}
+
+async function mfgNextMenuVersion(env) {
+  const today = new Date().toISOString().slice(0, 10);
+  const row = await mfgDbFirst(
+    env,
+    "SELECT version FROM menu_changelog WHERE version LIKE ?1 ORDER BY id DESC LIMIT 1",
+    [`${today}.%`]
+  );
+  let last = 0;
+  if (row && typeof row.version === "string") {
+    const parts = row.version.split(".");
+    const parsed = Number(parts[parts.length - 1]);
+    if (Number.isFinite(parsed)) last = parsed;
+  }
+  return `${today}.${last + 1}`;
+}
+
+const MFG_BEV_KINDS = ["cocktail", "wine", "beer", "spirit", "tea"];
+
+function mfgMenuText(value, max) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+export function mfgValidateMenuItem(itemType, raw) {
+  if (itemType !== "dish" && itemType !== "bev") return { error: "itemType must be dish or bev" };
+  if (!raw || typeof raw !== "object") return { error: "missing item data" };
+  const name = mfgMenuText(raw.name, 100);
+  if (!name) return { error: "name is required" };
+  const sections = itemType === "dish" ? MFG_SECTIONS : MFG_BEV_SECTIONS;
+  const section = mfgMenuText(raw.section, 60);
+  if (!sections.includes(section)) return { error: "section is not valid for this item type" };
+  const canon = mfgCanonicalizeAllergens(raw.allergens);
+  if (canon.unknown.length) return { error: `unknown allergens: ${canon.unknown.join(", ")}` };
+
+  if (itemType === "dish") {
+    return {
+      item: {
+        section,
+        name,
+        oneLiner: mfgMenuText(raw.oneLiner, 400),
+        dropLine: mfgMenuText(raw.dropLine, 200),
+        ingredients: mfgMenuText(raw.ingredients, 600),
+        allergens: canon.allergens,
+        allergenDetail: mfgMenuText(raw.allergenDetail, 600),
+        service: mfgMenuText(raw.service, 300),
+        portionNote: mfgMenuText(raw.portionNote, 200),
+        notes: mfgMenuText(raw.notes, 600),
+        tableside: raw.tableside === true,
+      },
+    };
+  }
+
+  const item = {
+    kind: MFG_BEV_KINDS.includes(raw.kind) ? raw.kind : "cocktail",
+    section,
+    name,
+    oneLiner: mfgMenuText(raw.oneLiner, 400),
+    ingredients: mfgMenuText(raw.ingredients, 600),
+    tasting: mfgMenuText(raw.tasting, 400),
+    notes: mfgMenuText(raw.notes, 600),
+    service: mfgMenuText(raw.service, 300),
+    price: mfgMenuText(raw.price, 40),
+    allergens: canon.allergens,
+    alcohol: raw.alcohol === true,
+  };
+  if (!item.alcohol) {
+    item.allergens = item.allergens.filter((a) => mfgAllergenKey(a) !== "alcohol");
+  }
+  return { item };
+}
+
 async function mfgAdminRows(env) {
   const db = mfgDb(env);
   if (!db) return { staffRows: [], attemptRows: [], examRows: [] };
@@ -587,11 +804,81 @@ async function mfgAdminRows(env) {
   };
 }
 
+function mfgMenuEditorItems(type, baseline, overrides) {
+  const prefix = `${type}:`;
+  const byKey = {};
+  overrides.forEach((o) => { if (String(o.item_type) === type) byKey[String(o.item_key)] = o; });
+  const items = [];
+  baseline.forEach((base) => {
+    const key = prefix + base.name;
+    const row = byKey[key];
+    let data = mfgClone(base);
+    let isOverridden = false;
+    let isDeleted = false;
+    if (row) {
+      if (String(row.action) === "delete") {
+        isDeleted = true;
+      } else {
+        const override = mfgParseJsonObject(row.payload_json);
+        if (override) { data = override; isOverridden = true; }
+      }
+    }
+    items.push({
+      itemKey: key,
+      itemType: type,
+      isCustom: false,
+      isOverridden,
+      isDeleted,
+      data,
+      updatedBy: row ? String(row.updated_by || "") : "",
+      updatedAt: row && row.updated_at ? Number(row.updated_at) : null,
+    });
+  });
+  Object.keys(byKey).forEach((key) => {
+    if (!key.startsWith(`${prefix}custom:`)) return;
+    const row = byKey[key];
+    const data = mfgParseJsonObject(row.payload_json);
+    if (!data) return;
+    items.push({
+      itemKey: key,
+      itemType: type,
+      isCustom: true,
+      isOverridden: false,
+      isDeleted: false,
+      data,
+      updatedBy: String(row.updated_by || ""),
+      updatedAt: row.updated_at ? Number(row.updated_at) : null,
+    });
+  });
+  return items;
+}
+
+async function mfgAdminMenuPayload(env) {
+  const live = await getLiveMenuData(env);
+  let overrides = [];
+  const db = mfgDb(env);
+  if (db) {
+    try {
+      const result = await db.prepare("SELECT * FROM menu_overrides").all();
+      overrides = (result && result.results) || [];
+    } catch { overrides = []; }
+  }
+  return {
+    menuVersion: live.config.updated,
+    sections: live.sections,
+    bevSections: live.bevSections,
+    allergens: live.allergens,
+    items: mfgMenuEditorItems("dish", MFG_DISHES, overrides)
+      .concat(mfgMenuEditorItems("bev", MFG_BEV, overrides)),
+    changelog: live.changelog,
+  };
+}
+
 async function mfgAdminSummary(env) {
   const rows = await mfgAdminRows(env);
   return mfgBuildSummary({
     ...rows,
-    menuVersion: MFG_CONFIG.updated,
+    menuVersion: await getCurrentMenuVersion(env),
     now: Math.floor(Date.now() / 1000),
   });
 }
@@ -908,9 +1195,109 @@ async function handleMfg(request, env) {
         status: 200,
         headers: mfgNoStoreHeaders({
           "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="caruso-training-audit-${MFG_CONFIG.updated}.csv"`,
+          "Content-Disposition": `attachment; filename="caruso-training-audit-${summary.menuVersion}.csv"`,
         }),
       });
+    }
+
+    // ---------------------------------------------------------- menu editor
+    if (adminApiPath === "menu" && method === "GET") {
+      return mfgJson(200, await mfgAdminMenuPayload(env));
+    }
+
+    if (adminApiPath === "menu/save" && method === "POST") {
+      if (!mfgDb(env)) return mfgJson(503, { error: "D1 database not bound" });
+      const body = await mfgJsonBody(request);
+      const itemType = body && typeof body.itemType === "string" ? body.itemType : "";
+      const check = mfgValidateMenuItem(itemType, body && body.data);
+      if (check.error) return mfgJson(400, { error: check.error });
+      const now = Math.floor(Date.now() / 1000);
+      const baselineNames = (itemType === "dish" ? MFG_DISHES : MFG_BEV).map((x) => x.name);
+      let itemKey = body && typeof body.itemKey === "string" ? body.itemKey.slice(0, 160) : "";
+      if (!itemKey.startsWith(`${itemType}:`)) itemKey = "";
+      if (!itemKey) {
+        itemKey = baselineNames.includes(check.item.name) && check.item.name
+          ? `${itemType}:${check.item.name}`
+          : `${itemType}:custom:${crypto.randomUUID()}`;
+      }
+      const isBaselineKey = !itemKey.includes(":custom:") &&
+        baselineNames.includes(itemKey.slice(`${itemType}:`.length));
+      const saved = await mfgDbRun(
+        env,
+        "INSERT INTO menu_overrides (item_key, item_type, action, payload_json, updated_by, updated_at) " +
+          "VALUES (?1, ?2, 'upsert', ?3, ?4, ?5) " +
+          "ON CONFLICT(item_key) DO UPDATE SET item_type = ?2, action = 'upsert', payload_json = ?3, updated_by = ?4, updated_at = ?5",
+        [itemKey, itemType, JSON.stringify(check.item), "Trainer", now]
+      );
+      if (!saved) return mfgJson(500, { error: "could not save the override" });
+      const requireReack = body.requireReack !== false;
+      const summary = mfgMenuText(body.changeSummary, 300) ||
+        (isBaselineKey ? `Updated ${check.item.name}` : `Added ${check.item.name}`);
+      const menuVersion = requireReack ? await mfgNextMenuVersion(env) : await getCurrentMenuVersion(env);
+      await mfgDbRun(
+        env,
+        "INSERT INTO menu_changelog (version, summary, item_name, require_reack, updated_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        [menuVersion, summary, check.item.name, requireReack ? 1 : 0, "Trainer", now]
+      );
+      return mfgJson(200, { ok: true, itemKey, menuVersion, requireReack });
+    }
+
+    if (adminApiPath === "menu/delete" && method === "POST") {
+      if (!mfgDb(env)) return mfgJson(503, { error: "D1 database not bound" });
+      const body = await mfgJsonBody(request);
+      const itemKey = body && typeof body.itemKey === "string" ? body.itemKey.slice(0, 160) : "";
+      const itemType = itemKey.startsWith("dish:") ? "dish" : (itemKey.startsWith("bev:") ? "bev" : "");
+      if (!itemKey || !itemType) return mfgJson(400, { error: "itemKey must start with dish: or bev:" });
+      const now = Math.floor(Date.now() / 1000);
+      const isCustom = itemKey.includes(":custom:");
+      const baseName = itemKey.slice(`${itemType}:`.length);
+      let summary = "";
+      if (isCustom) {
+        const existing = await mfgDbFirst(env, "SELECT * FROM menu_overrides WHERE item_key = ?1", [itemKey]);
+        const data = existing ? mfgParseJsonObject(existing.payload_json) : null;
+        const name = (data && data.name) || "item";
+        await mfgDbRun(env, "DELETE FROM menu_overrides WHERE item_key = ?1", [itemKey]);
+        summary = `Deleted ${name}`;
+      } else {
+        const baselineNames = (itemType === "dish" ? MFG_DISHES : MFG_BEV).map((x) => x.name);
+        if (!baselineNames.includes(baseName)) return mfgJson(404, { error: "baseline item not found" });
+        await mfgDbRun(
+          env,
+          "INSERT INTO menu_overrides (item_key, item_type, action, payload_json, updated_by, updated_at) " +
+            "VALUES (?1, ?2, 'delete', NULL, ?3, ?4) " +
+            "ON CONFLICT(item_key) DO UPDATE SET item_type = ?2, action = 'delete', payload_json = NULL, updated_by = ?3, updated_at = ?4",
+          [itemKey, itemType, "Trainer", now]
+        );
+        summary = mfgMenuText(body && body.changeSummary, 300) || `Hid ${baseName} (86)`;
+      }
+      const requireReack = !body || body.requireReack !== false;
+      const menuVersion = requireReack ? await mfgNextMenuVersion(env) : await getCurrentMenuVersion(env);
+      await mfgDbRun(
+        env,
+        "INSERT INTO menu_changelog (version, summary, item_name, require_reack, updated_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        [menuVersion, summary, isCustom ? summary.replace(/^Deleted /, "") : baseName, requireReack ? 1 : 0, "Trainer", now]
+      );
+      return mfgJson(200, { ok: true, itemKey, menuVersion, requireReack });
+    }
+
+    if (adminApiPath === "menu/revert" && method === "POST") {
+      if (!mfgDb(env)) return mfgJson(503, { error: "D1 database not bound" });
+      const body = await mfgJsonBody(request);
+      const itemKey = body && typeof body.itemKey === "string" ? body.itemKey.slice(0, 160) : "";
+      const itemType = itemKey.startsWith("dish:") ? "dish" : (itemKey.startsWith("bev:") ? "bev" : "");
+      if (!itemKey || !itemType || itemKey.includes(":custom:")) {
+        return mfgJson(400, { error: "revert needs a baseline itemKey" });
+      }
+      const name = itemKey.slice(`${itemType}:`.length);
+      const now = Math.floor(Date.now() / 1000);
+      await mfgDbRun(env, "DELETE FROM menu_overrides WHERE item_key = ?1", [itemKey]);
+      const menuVersion = await getCurrentMenuVersion(env);
+      await mfgDbRun(
+        env,
+        "INSERT INTO menu_changelog (version, summary, item_name, require_reack, updated_by, created_at) VALUES (?1, ?2, ?3, 0, ?4, ?5)",
+        [menuVersion, `Reverted ${name} to deck baseline`, name, "Trainer", now]
+      );
+      return mfgJson(200, { ok: true, itemKey, menuVersion });
     }
 
     return mfgJson(404, { error: "not_found" });
@@ -933,7 +1320,7 @@ async function handleMfg(request, env) {
         role: session.role,
         isAdmin: session.isAdmin === "1",
         acknowledgedVersion: row ? String(row.acknowledged_version || "") : "",
-        menuVersion: MFG_CONFIG.updated,
+        menuVersion: await getCurrentMenuVersion(env),
         verifiedBy: row ? String(row.verified_by || "") : "",
         verifiedAt: row && row.verified_at ? row.verified_at : null,
       });
@@ -941,14 +1328,15 @@ async function handleMfg(request, env) {
 
     if (apiPath === "acknowledge" && method === "POST") {
       const now = Math.floor(Date.now() / 1000);
+      const version = await getCurrentMenuVersion(env);
       const saved = await mfgDbRun(
         env,
         "UPDATE staff SET acknowledged_version = ?1, acknowledged_at = ?2, last_seen_at = ?3 WHERE id = ?4",
-        [MFG_CONFIG.updated, now, now, session.staffId]
+        [version, now, now, session.staffId]
       );
       return mfgJson(200, {
         ok: true,
-        acknowledgedVersion: MFG_CONFIG.updated,
+        acknowledgedVersion: version,
         acknowledgedAt: now,
         persisted: saved,
       });
@@ -960,6 +1348,7 @@ async function handleMfg(request, env) {
       if (!questionId) return mfgJson(400, { error: "bad_request" });
       const now = Math.floor(Date.now() / 1000);
       const text = (value, max) => (typeof value === "string" ? value.slice(0, max) : "");
+      const version = await getCurrentMenuVersion(env);
       const logged = await mfgDbRun(
         env,
         "INSERT INTO attempts (staff_id, question_id, kind, section, dish_name, is_allergen, is_correct, chosen_text, menu_version, created_at) " +
@@ -973,7 +1362,7 @@ async function handleMfg(request, env) {
           body.isAllergen ? 1 : 0,
           body.isCorrect ? 1 : 0,
           text(body.chosenText, 240),
-          MFG_CONFIG.updated,
+          version,
           now,
         ]
       );
@@ -994,6 +1383,7 @@ async function handleMfg(request, env) {
       const allergenCorrect = mfgClampInt(body.allergenCorrect, 0, allergenTotal);
       const durationSec = mfgClampInt(body.durationSec, 0, 4 * 3600);
       const role = MFG_ROLES.includes(body.role) ? body.role : session.role;
+      const version = await getCurrentMenuVersion(env);
       const verdict = mfgExamVerdict(correct, total, allergenCorrect, allergenTotal);
       const breakdown = body.breakdown && typeof body.breakdown === "object" ? body.breakdown : {};
       const now = Math.floor(Date.now() / 1000);
@@ -1006,7 +1396,7 @@ async function handleMfg(request, env) {
           id,
           session.staffId,
           role,
-          MFG_CONFIG.updated,
+          version,
           total,
           correct,
           allergenTotal,
@@ -1023,7 +1413,7 @@ async function handleMfg(request, env) {
         id,
         staffId: session.staffId,
         role,
-        menuVersion: MFG_CONFIG.updated,
+        menuVersion: version,
         totalQuestions: total,
         correctCount: correct,
         allergenTotal,
@@ -1065,15 +1455,16 @@ async function handleMfg(request, env) {
         }),
       });
     }
+    const live = await getLiveMenuData(env);
     const payload = {
-      config: MFG_CONFIG,
-      sections: MFG_SECTIONS,
-      allergens: MFG_ALLERGENS,
+      config: live.config,
+      sections: live.sections,
+      allergens: live.allergens,
       steps: MFG_STEPS,
-      dishes: MFG_DISHES,
-      bev: MFG_BEV,
-      bevSections: MFG_BEV_SECTIONS,
-      changelog: MFG_CHANGELOG,
+      dishes: live.dishes,
+      bev: live.bev,
+      bevSections: live.bevSections,
+      changelog: live.changelog,
     };
     return new Response(JSON.stringify(payload), {
       status: 200,
