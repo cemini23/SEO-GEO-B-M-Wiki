@@ -1135,31 +1135,84 @@ function withSecurityHeaders(response) {
   return out;
 }
 
-// One cached upstream call. The archive endpoint returns JSON, so no XML
-// parsing and no dependency. A 60-second edge cache means a 09:00 post can
-// appear on the hub by 09:01 without a deploy or a local cron. The list is
-// returned whole so the page can fill every gap since the last static build.
+// The archive endpoint carries post tags. It rate-limits shared egress, so a
+// feed fallback is kept: five recent posts, no tags, same title/slug fields.
+async function fetchArchivePosts() {
+  const upstream = await fetch(
+    "https://outlierweekly.substack.com/api/v1/archive?sort=new&limit=12",
+    {
+      headers: { "User-Agent": "OutlierWeeklyHub/1.0 (+https://outlierweekly.com/)" },
+      cf: { cacheTtl: 60, cacheEverything: true },
+    }
+  );
+  if (!upstream.ok) throw new Error(`archive ${upstream.status}`);
+  const data = await upstream.json();
+  const posts = (Array.isArray(data && data.posts) ? data.posts : [])
+    .filter((post) => post && post.title && post.canonical_url)
+    .slice(0, 12)
+    .map((post) => ({
+      title: String(post.title),
+      url: String(post.canonical_url),
+      date: String(post.post_date || ""),
+      slug: String(post.slug || ""),
+      tags: Array.isArray(post.postTags)
+        ? post.postTags.map((tag) => String((tag && tag.slug) || "")).filter(Boolean)
+        : [],
+    }));
+  if (!posts.length) throw new Error("empty archive");
+  return posts;
+}
+
+async function fetchFeedPosts() {
+  const upstream = await fetch("https://outlierweekly.substack.com/feed", {
+    headers: { "User-Agent": "OutlierWeeklyHub/1.0 (+https://outlierweekly.com/)" },
+    cf: { cacheTtl: 60, cacheEverything: true },
+  });
+  if (!upstream.ok) throw new Error(`feed ${upstream.status}`);
+  const xml = await upstream.text();
+  const clean = (value) => String(value)
+    .replace(/^<!\[CDATA\[/, "")
+    .replace(/\]\]>$/, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .trim();
+  const posts = Array.from(xml.matchAll(/<item>([\s\S]*?)<\/item>/g))
+    .slice(0, 12)
+    .map((match) => {
+      const block = match[1];
+      const pick = (tag) => {
+        const found = block.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
+        return found ? clean(found[1]) : "";
+      };
+      const url = pick("link");
+      const parsed = pick("pubDate") ? new Date(pick("pubDate")) : null;
+      return {
+        title: pick("title"),
+        url,
+        date: parsed && !isNaN(parsed.getTime()) ? parsed.toISOString() : "",
+        slug: url.split("/p/")[1] || "",
+        tags: [],
+      };
+    })
+    .filter((post) => post.title && post.url);
+  if (!posts.length) throw new Error("empty feed");
+  return posts;
+}
+
+// A 60-second cache means a 09:00 post can appear by 09:01 without a deploy.
+// The list is returned whole so the page can fill every gap since the static build.
 async function handleLatest() {
   const empty = { posts: [] };
   try {
-    const upstream = await fetch(
-      "https://outlierweekly.substack.com/api/v1/archive?sort=new&limit=12",
-      {
-        headers: { "User-Agent": "OutlierWeeklyHub/1.0 (+https://outlierweekly.com/)" },
-        cf: { cacheTtl: 60, cacheEverything: true },
-      }
-    );
-    if (!upstream.ok) throw new Error(`upstream ${upstream.status}`);
-    const data = await upstream.json();
-    const posts = (Array.isArray(data && data.posts) ? data.posts : [])
-      .filter((post) => post && post.title && post.canonical_url)
-      .slice(0, 12)
-      .map((post) => ({
-        title: String(post.title),
-        url: String(post.canonical_url),
-        date: String(post.post_date || ""),
-      }));
-    if (!posts.length) throw new Error("bad payload");
+    let posts;
+    try {
+      posts = await fetchArchivePosts();
+    } catch {
+      posts = await fetchFeedPosts();
+    }
     const payload = { posts, ...posts[0] };
     return new Response(JSON.stringify(payload), {
       headers: {
