@@ -1135,6 +1135,51 @@ function withSecurityHeaders(response) {
   return out;
 }
 
+// One cached upstream call. The archive endpoint returns JSON, so no XML
+// parsing and no dependency. A 60-second edge cache means a 09:00 post can
+// appear on the hub by 09:01 without a deploy or a local cron. The list is
+// returned whole so the page can fill every gap since the last static build.
+async function handleLatest() {
+  const empty = { posts: [] };
+  try {
+    const upstream = await fetch(
+      "https://outlierweekly.substack.com/api/v1/archive?sort=new&limit=12",
+      {
+        headers: { "User-Agent": "OutlierWeeklyHub/1.0 (+https://outlierweekly.com/)" },
+        cf: { cacheTtl: 60, cacheEverything: true },
+      }
+    );
+    if (!upstream.ok) throw new Error(`upstream ${upstream.status}`);
+    const data = await upstream.json();
+    const posts = (Array.isArray(data && data.posts) ? data.posts : [])
+      .filter((post) => post && post.title && post.canonical_url)
+      .slice(0, 12)
+      .map((post) => ({
+        title: String(post.title),
+        url: String(post.canonical_url),
+        date: String(post.post_date || ""),
+      }));
+    if (!posts.length) throw new Error("bad payload");
+    const payload = { posts, ...posts[0] };
+    return new Response(JSON.stringify(payload), {
+      headers: {
+        ...SECURITY_HEADERS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=60, s-maxage=60",
+      },
+    });
+  } catch {
+    return new Response(JSON.stringify(empty), {
+      status: 200,
+      headers: {
+        ...SECURITY_HEADERS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1208,6 +1253,12 @@ export default {
       const out = withSecurityHeaders(unlisted);
       out.headers.set("X-Robots-Tag", NOINDEX_HEADER);
       return out;
+    }
+
+    // Live latest letter: read the Substack archive API at the edge so the
+    // homepage reflects a scheduled post within a minute, with no deploy.
+    if (request.method === "GET" && pathname === "/api/latest") {
+      return handleLatest();
     }
 
     // Everything else: serve owned static assets. Unknown paths use
