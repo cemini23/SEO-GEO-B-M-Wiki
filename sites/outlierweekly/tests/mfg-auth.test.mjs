@@ -3,6 +3,10 @@
 // A tiny in-memory D1 stub stands in for env.MFG_DB.
 
 import worker, { mfgExamVerdict } from "../src/index.js";
+import { MFG_CONFIG } from "../src/mfg-data.js";
+
+// Assertions follow the shipped menu version, so a deck bump does not break them.
+const CURRENT = MFG_CONFIG.updated;
 
 const SECRET = "test-password";
 const PAGE = "<!DOCTYPE html><title>app</title><body>APP SHELL</body>";
@@ -121,7 +125,7 @@ const me = await call("/mfg/me", { headers: { Cookie: cookie } });
 const meBody = await me.json();
 ok("GET /mfg/me returns 200 with the signed cookie", me.status === 200, me.status);
 ok("/mfg/me returns the staff name and role", meBody.name === "Ana Ruiz" && meBody.role === "runner", JSON.stringify(meBody));
-ok("/mfg/me reports the menu version", meBody.menuVersion === "2026-11-29", meBody.menuVersion);
+ok("/mfg/me reports the menu version", meBody.menuVersion === CURRENT, meBody.menuVersion);
 
 // --- 2. Tamper rejection ----------------------------------------------------
 const tamperedRole = [parts[0], "captain", parts[2], parts[3], parts[4]].join(".");
@@ -187,7 +191,7 @@ ok("failed run is still stored for audit", examRows.length === 1 && examRows[0].
 const passedExam = await call("/mfg/api/exam", examInit(examPayload()));
 const passedBody = await passedExam.json();
 ok("server certifies a clean 90% run", passedBody.passed === true && passedBody.overallPct === 90, JSON.stringify(passedBody));
-ok("exam row records the menu version", examRows[1].menu_version === "2026-11-29");
+ok("exam row records the menu version", examRows[1].menu_version === CURRENT);
 
 const mine = await call("/mfg/api/my-exams", { headers: { Cookie: cookie } });
 const mineBody = await mine.json();
@@ -205,8 +209,8 @@ const attemptBody = await attempt.json();
 ok("attempt is logged when D1 is bound", attempt.status === 200 && attemptBody.logged === true, JSON.stringify(attemptBody));
 const ack = await call("/mfg/api/acknowledge", examInit("{}"));
 const ackBody = await ack.json();
-ok("acknowledge records the current menu version", ack.status === 200 && ackBody.acknowledgedVersion === "2026-11-29");
-ok("acknowledge writes the version to the staff row", staffRows.find((r) => r.id === "staff-1").acknowledged_version === "2026-11-29");
+ok("acknowledge records the current menu version", ack.status === 200 && ackBody.acknowledgedVersion === CURRENT);
+ok("acknowledge writes the version to the staff row", staffRows.find((r) => r.id === "staff-1").acknowledged_version === CURRENT);
 
 // --- 8. localStorage-only mode (no D1 binding) -----------------------------
 const noDb = { ASSETS: assets, MFG_QUIZ_PASSWORD: SECRET };

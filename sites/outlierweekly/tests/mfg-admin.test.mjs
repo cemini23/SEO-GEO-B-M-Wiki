@@ -2,6 +2,9 @@
 // Run: node tests/mfg-admin.test.mjs
 
 import worker, { mfgBuildSummary, mfgCsvCell, mfgSummaryCsv } from "../src/index.js";
+import { MFG_CONFIG } from "../src/mfg-data.js";
+
+const CURRENT = MFG_CONFIG.updated;
 
 const QUIZ_SECRET = "test-password";
 const ADMIN_SECRET = "trainer-password";
@@ -21,9 +24,9 @@ const assets = {
 
 const now = Math.floor(Date.now() / 1000);
 const staffRows = [
-  { id: "s1", name: "Ana Ruiz", name_norm: "ana ruiz", employee_id: "E-1", role: "runner", acknowledged_version: "2026-11-29", acknowledged_at: now, verified_by: "Dana Trainer", verified_at: now, last_seen_at: now },
+  { id: "s1", name: "Ana Ruiz", name_norm: "ana ruiz", employee_id: "E-1", role: "runner", acknowledged_version: CURRENT, acknowledged_at: now, verified_by: "Dana Trainer", verified_at: now, last_seen_at: now },
   { id: "s2", name: "Marco Bellini", name_norm: "marco bellini", employee_id: "E-2", role: "captain", acknowledged_version: "2026-11-20", acknowledged_at: now - 500, verified_by: "", verified_at: null, last_seen_at: now },
-  { id: "s3", name: "Ivy Chen", name_norm: "ivy chen", employee_id: "E-3", role: "host", acknowledged_version: "2026-11-29", acknowledged_at: now, verified_by: "", verified_at: null, last_seen_at: now - 10 * 86400 },
+  { id: "s3", name: "Ivy Chen", name_norm: "ivy chen", employee_id: "E-3", role: "host", acknowledged_version: CURRENT, acknowledged_at: now, verified_by: "", verified_at: null, last_seen_at: now - 10 * 86400 },
 ];
 const attemptRows = [
   { staff_id: "s1", question_id: "q1", kind: "contains", section: "Antipasti", dish_name: "Caesar Salad", is_allergen: 1, is_correct: 1, created_at: now - 100 },
@@ -32,8 +35,8 @@ const attemptRows = [
   { staff_id: "s2", question_id: "q2", kind: "ingredient", section: "Pasta", dish_name: "Fusilli Bolognese", is_allergen: 0, is_correct: 1, created_at: now - 70 },
 ];
 const examRows = [
-  { id: "e1", staff_id: "s1", role: "runner", menu_version: "2026-11-29", total_questions: 30, correct_count: 28, allergen_total: 9, allergen_correct: 9, passed: 1, duration_sec: 800, attestation_name: "Ana Ruiz", attested_at: now - 60, breakdown_json: "{}", created_at: now - 60 },
-  { id: "e2", staff_id: "s2", role: "captain", menu_version: "2026-11-29", total_questions: 30, correct_count: 20, allergen_total: 9, allergen_correct: 7, passed: 0, duration_sec: 900, attestation_name: "Marco Bellini", attested_at: now - 50, breakdown_json: "{}", created_at: now - 50 },
+  { id: "e1", staff_id: "s1", role: "runner", menu_version: CURRENT, total_questions: 30, correct_count: 28, allergen_total: 9, allergen_correct: 9, passed: 1, duration_sec: 800, attestation_name: "Ana Ruiz", attested_at: now - 60, breakdown_json: "{}", created_at: now - 60 },
+  { id: "e2", staff_id: "s2", role: "captain", menu_version: CURRENT, total_questions: 30, correct_count: 20, allergen_total: 9, allergen_correct: 7, passed: 0, duration_sec: 900, attestation_name: "Marco Bellini", attested_at: now - 50, breakdown_json: "{}", created_at: now - 50 },
 ];
 
 function makeDb() {
@@ -159,7 +162,7 @@ ok("dashboard shell is fetched at the extensionless path", assets.lastPath === "
 const summaryRes = await call("/mfg/api/admin/summary", { headers: { Cookie: adminCookie } });
 const summary = await summaryRes.json();
 ok("summary returns 200 for an admin", summaryRes.status === 200, summaryRes.status);
-ok("summary reports the menu version", summary.menuVersion === "2026-11-29");
+ok("summary reports the menu version", summary.menuVersion === CURRENT);
 ok("overview counts staff and certified", summary.overview.totalStaff === 3 && summary.overview.certified === 1,
   JSON.stringify(summary.overview));
 ok("overview counts acknowledged and verified staff",
@@ -222,10 +225,10 @@ ok("plain cell is untouched", mfgCsvCell("Ana Ruiz") === "Ana Ruiz");
 ok("null becomes an empty cell", mfgCsvCell(null) === "");
 
 const injected = mfgBuildSummary({
-  staffRows: [{ id: "x", name: "=cmd", employee_id: "@sum", role: "runner", acknowledged_version: "2026-11-29", last_seen_at: now }],
+  staffRows: [{ id: "x", name: "=cmd", employee_id: "@sum", role: "runner", acknowledged_version: CURRENT, last_seen_at: now }],
   attemptRows: [],
   examRows: [],
-  menuVersion: "2026-11-29",
+  menuVersion: CURRENT,
   now,
 });
 const injectedCsv = mfgSummaryCsv(injected, "Ristorante Caruso");
