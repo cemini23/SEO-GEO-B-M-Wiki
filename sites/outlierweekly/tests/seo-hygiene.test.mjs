@@ -85,6 +85,8 @@ ok("CSP frame-ancestors none", hubCsp.includes("frame-ancestors 'none'"));
 ok("CSP form-action self", hubCsp.includes("form-action 'self'"));
 ok("CSP allows Google Fonts CSS", hubCsp.includes("https://fonts.googleapis.com"));
 ok("CSP allows Google Fonts files", hubCsp.includes("https://fonts.gstatic.com"));
+ok("CSP allows Cloudflare Insights script", hubCsp.includes("https://static.cloudflareinsights.com"));
+ok("CSP allows Cloudflare RUM endpoint", hubCsp.includes("https://cloudflareinsights.com"));
 ok("CSP has no unsafe-inline script", !/script-src[^;]*unsafe-inline/.test(hubCsp));
 
 // --- 4. Markdown negotiation on public routes ------------------------------
