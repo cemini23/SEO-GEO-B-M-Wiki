@@ -722,11 +722,17 @@ async function mfgNextMenuVersion(env) {
     "SELECT version FROM menu_changelog WHERE version LIKE ?1 ORDER BY id DESC LIMIT 1",
     [`${today}.%`]
   );
+  // The bundled baseline can already carry a same-day suffix (a deck push), so
+  // start counting from it or the first editor mint would collide with it.
   let last = 0;
+  const baselineSuffix = MFG_CONFIG.updated.startsWith(`${today}.`)
+    ? Number(MFG_CONFIG.updated.slice(today.length + 1))
+    : NaN;
+  if (Number.isFinite(baselineSuffix)) last = baselineSuffix;
   if (row && typeof row.version === "string") {
     const parts = row.version.split(".");
     const parsed = Number(parts[parts.length - 1]);
-    if (Number.isFinite(parsed)) last = parsed;
+    if (Number.isFinite(parsed) && parsed > last) last = parsed;
   }
   return `${today}.${last + 1}`;
 }

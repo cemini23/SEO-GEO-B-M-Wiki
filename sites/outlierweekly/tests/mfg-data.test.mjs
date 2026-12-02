@@ -27,7 +27,7 @@ const noName = [...MFG_DISHES, ...MFG_BEV].filter(x => !x.name || !x.section);
 ok("every item has a name and section", noName.length === 0);
 
 const tableside = MFG_DISHES.filter(d => d.tableside).map(d => d.name).sort();
-const expectedTableside = ["Caesar Salad", "Chicken Parmesan", "Dover Sole Marsala", "Prosciutto & Buffalo Mozzarella", "Veal Parmesan"];
+const expectedTableside = ["Caesar Salad", "Chicken Parmesan", "Dover Sole Marsala", "Prosciutto & Mozzarella", "Veal Parmesan"];
 ok("five tableside dishes marked", JSON.stringify(tableside) === JSON.stringify(expectedTableside), tableside.join(", "));
 
 const byName = n => MFG_DISHES.find(d => d.name === n);

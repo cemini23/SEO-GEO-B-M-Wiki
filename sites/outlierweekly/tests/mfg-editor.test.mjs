@@ -141,6 +141,11 @@ ok("baseline dish starts clean", caesar && caesar.isOverridden === false && caes
 
 const baselineCaesar = MFG_DISHES.find((d) => d.name === "Caesar Salad");
 const today = new Date().toISOString().slice(0, 10);
+// The bundled baseline may already carry a same-day suffix after a deck push.
+const baselineSuffix = MFG_CONFIG.updated.startsWith(`${today}.`)
+  ? Number(MFG_CONFIG.updated.slice(today.length + 1))
+  : 0;
+const expectedVersion = `${today}.${baselineSuffix + 1}`;
 const edited = { ...baselineCaesar, oneLiner: "Crisp romaine, anchovy dressing, parmigiano." };
 const saveRes = await call("/mfg/api/admin/menu/save", jsonInit(adminCookie, {
   itemType: "dish", itemKey: "dish:Caesar Salad", data: edited,
@@ -148,19 +153,19 @@ const saveRes = await call("/mfg/api/admin/menu/save", jsonInit(adminCookie, {
 }));
 const saveBody = await saveRes.json();
 ok("baseline save returns ok", saveRes.status === 200 && saveBody.ok === true, JSON.stringify(saveBody));
-ok("baseline save mints a numbered version", saveBody.menuVersion === `${today}.1`, saveBody.menuVersion);
+ok("baseline save mints a numbered version", saveBody.menuVersion === expectedVersion, saveBody.menuVersion);
 
 const data1 = await (await call("/mfg/data.json", { headers: { Cookie: staffCookie } })).json();
 const caesarLive = data1.dishes.find((d) => d.name === "Caesar Salad");
 ok("edit reaches /mfg/data.json", caesarLive.oneLiner === edited.oneLiner, caesarLive.oneLiner);
 ok("other dishes are preserved", data1.dishes.length === MFG_DISHES.length, data1.dishes.length);
-ok("config.updated becomes the live version", data1.config.updated === `${today}.1`, data1.config.updated);
+ok("config.updated becomes the live version", data1.config.updated === expectedVersion, data1.config.updated);
 ok("staff data.json exposes the edit as a changelog row",
-  data1.changelog[0].version === `${today}.1` && data1.changelog[0].changes[0] === "Caesar one-liner tightened");
+  data1.changelog[0].version === expectedVersion && data1.changelog[0].changes[0] === "Caesar one-liner tightened");
 const me1 = await (await call("/mfg/me", { headers: { Cookie: staffCookie } })).json();
-ok("/mfg/me sees the live version", me1.menuVersion === `${today}.1`, me1.menuVersion);
+ok("/mfg/me sees the live version", me1.menuVersion === expectedVersion, me1.menuVersion);
 const summary1 = await (await call("/mfg/api/admin/summary", { headers: { Cookie: adminCookie } })).json();
-ok("admin summary sees the live version", summary1.menuVersion === `${today}.1`, summary1.menuVersion);
+ok("admin summary sees the live version", summary1.menuVersion === expectedVersion, summary1.menuVersion);
 
 // --- 3. typo fix without re-ack --------------------------------------------
 const typo = { ...edited, oneLiner: "Crisp romaine, anchovy dressing, Parmigiano." };
@@ -169,10 +174,10 @@ const typoRes = await call("/mfg/api/admin/menu/save", jsonInit(adminCookie, {
   changeSummary: "Parmigiano capitalisation", requireReack: false,
 }));
 const typoBody = await typoRes.json();
-ok("typo save keeps the version", typoBody.menuVersion === `${today}.1`, typoBody.menuVersion);
+ok("typo save keeps the version", typoBody.menuVersion === expectedVersion, typoBody.menuVersion);
 const data2 = await (await call("/mfg/data.json", { headers: { Cookie: staffCookie } })).json();
 ok("typo reaches the live data", data2.dishes.find((d) => d.name === "Caesar Salad").oneLiner === typo.oneLiner);
-ok("typo does not change config.updated", data2.config.updated === `${today}.1`);
+ok("typo does not change config.updated", data2.config.updated === expectedVersion);
 
 // --- 4. custom item, hide, revert ------------------------------------------
 const custom = {
