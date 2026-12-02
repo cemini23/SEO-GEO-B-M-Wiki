@@ -11,6 +11,7 @@ const read = (path) => readFileSync(join(publicDir, path), "utf8");
 
 const flavorHub = read("flavor-origins/index.html");
 const spcx = read("spcx-anthropic/index.html");
+const home = read("index.html");
 const robots = read("robots.txt");
 const sitemap = read("sitemap.xml");
 const llms = read("llms.txt");
@@ -24,6 +25,9 @@ const ok = (name, cond, extra = "") => {
 const assets = {
   fetch: async (req) => {
     const pathname = new URL(req.url).pathname;
+    if (pathname === "/") {
+      return new Response(home, { status: 200, headers: { "Content-Type": "text/html" } });
+    }
     if (pathname === "/flavor-origins/") {
       return new Response(flavorHub, { status: 200, headers: { "Content-Type": "text/html" } });
     }
@@ -67,6 +71,22 @@ ok("flavor hub shows Updated", flavorHub.includes('class="muted updated"'));
 ok("spcx shows Updated", spcx.includes('class="muted updated"'));
 ok("flavor hub has key takeaways", flavorHub.includes('class="takeaways"'));
 
+// --- 3b. public CSP --------------------------------------------------------
+const homeRes = await call("/");
+const homeCsp = homeRes.headers.get("Content-Security-Policy") || "";
+const hubRes = await call("/flavor-origins/");
+const hubCsp = hubRes.headers.get("Content-Security-Policy") || "";
+ok("home emits CSP", !!homeCsp);
+ok("hub emits CSP", !!hubCsp);
+ok("CSP default-src self", hubCsp.includes("default-src 'self'"));
+ok("CSP script-src self", hubCsp.includes("script-src 'self'"));
+ok("CSP object-src none", hubCsp.includes("object-src 'none'"));
+ok("CSP frame-ancestors none", hubCsp.includes("frame-ancestors 'none'"));
+ok("CSP form-action self", hubCsp.includes("form-action 'self'"));
+ok("CSP allows Google Fonts CSS", hubCsp.includes("https://fonts.googleapis.com"));
+ok("CSP allows Google Fonts files", hubCsp.includes("https://fonts.gstatic.com"));
+ok("CSP has no unsafe-inline script", !/script-src[^;]*unsafe-inline/.test(hubCsp));
+
 // --- 4. Markdown negotiation on public routes ------------------------------
 const mdRes = await call("/flavor-origins/", { headers: { Accept: "text/markdown" } });
 const mdBody = await mdRes.text();
@@ -76,16 +96,20 @@ ok("markdown varies on accept", (mdRes.headers.get("Vary") || "").includes("Acce
 ok("markdown starts with the H1", mdBody.includes("# FlavorOrigins: the build log"));
 ok("markdown is not HTML", !mdBody.includes("<html"));
 ok("markdown keeps canonical links", mdBody.includes("https://flavororigins.com/spirits/"));
+ok("markdown has no CSP", !mdRes.headers.get("Content-Security-Policy"));
 
 // --- 5. Gated/unlisted routes never negotiate Markdown ---------------------
 const gated = await call("/mfg", { headers: { Accept: "text/markdown" } });
 const gatedType = gated.headers.get("Content-Type") || "";
 ok("gated route is not markdown", !gatedType.includes("text/markdown"), gatedType);
 ok("gated route is noindex", (gated.headers.get("X-Robots-Tag") || "").includes("noindex"));
+ok("gated route has no CSP", !gated.headers.get("Content-Security-Policy"));
+ok("gated route keeps no-store", (gated.headers.get("Cache-Control") || "").includes("no-store"));
 
 const unlisted = await call("/motek", { headers: { Accept: "text/markdown" } });
 ok("unlisted route is not markdown", !(unlisted.headers.get("Content-Type") || "").includes("text/markdown"));
 ok("unlisted route is noindex", (unlisted.headers.get("X-Robots-Tag") || "").includes("noindex"));
+ok("unlisted route has no CSP", !unlisted.headers.get("Content-Security-Policy"));
 
 // --- 6. /api/latest is noindex ---------------------------------------------
 const realFetch = globalThis.fetch;
@@ -102,6 +126,7 @@ try {
   const apiRes = await call("/api/latest");
   ok("api status 200", apiRes.status === 200);
   ok("api is noindex", (apiRes.headers.get("X-Robots-Tag") || "").includes("noindex"));
+  ok("api has no CSP", !apiRes.headers.get("Content-Security-Policy"));
 } finally {
   globalThis.fetch = realFetch;
 }

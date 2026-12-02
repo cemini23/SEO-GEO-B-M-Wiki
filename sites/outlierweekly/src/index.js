@@ -1676,6 +1676,44 @@ function wantsMarkdown(request) {
   return accept.toLowerCase().includes("text/markdown");
 }
 
+// Public editorial HTML only. Gated routes return before the asset branch, so
+// they never receive this policy; the path list is a second guard.
+const PUBLIC_CSP_PATHS = new Set([
+  "/",
+  "/about",
+  "/methodology",
+  "/flavor-origins",
+  "/spcx-anthropic",
+  "/anthropic-ipo",
+  "/collectibles",
+  "/atlas",
+  "/swarmer",
+  "/rearmament",
+  "/voyager",
+  "/parlay",
+  "/tanbreez",
+  "/tungsten",
+  "/atto",
+  "/guruwatcher",
+]);
+
+const PUBLIC_CSP = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "frame-src 'none'",
+  "form-action 'self'",
+  "script-src 'self'",
+  "style-src 'self' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "media-src 'self'",
+  "manifest-src 'self'",
+  "worker-src 'none'",
+].join("; ");
+
 function htmlToMarkdown(html, canonicalUrl) {
   const mainMatch =
     html.match(/<main[^>]*>([\s\S]*?)<\/main>/i) ||
@@ -1827,6 +1865,12 @@ export default {
     const out = withSecurityHeaders(assetResponse);
     if (PUBLIC_MARKDOWN_PATHS.has(pathname)) {
       out.headers.set("Vary", "Accept");
+    }
+    if (
+      PUBLIC_CSP_PATHS.has(pathname) &&
+      (out.headers.get("Content-Type") || "").includes("text/html")
+    ) {
+      out.headers.set("Content-Security-Policy", PUBLIC_CSP);
     }
     return out;
   },
