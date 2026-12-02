@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FlavorOrigins: Three Open Atlases for Spirits, Spice, and Coffee &amp; Tea</title>
-  <meta name="description" content="The Outlier Weekly series on FlavorOrigins: three live atlases for spirits, spice, and coffee and tea, with the build notes and data rules behind each.">
+  <title>FlavorOrigins: The Atlas Build Log</title>
+  <meta name="description" content="The editorial build log for FlavorOrigins: what shipped across the spirits, spice, and coffee and tea atlases, what broke, and where the data is thin. Canonical pages live on flavororigins.com.">
   <link rel="canonical" href="https://outlierweekly.com/flavor-origins/">
-  <meta property="og:type" content="website">
+  <meta property="og:type" content="article">
   <meta property="og:site_name" content="Outlier Weekly">
-  <meta property="og:title" content="FlavorOrigins: Three Open Atlases for Spirits, Spice, and Coffee &amp; Tea">
-  <meta property="og:description" content="Three live atlases on one static engine: spirits, spice, and coffee and tea. Sourced legal records, no invented borders.">
+  <meta property="og:title" content="FlavorOrigins: The Atlas Build Log">
+  <meta property="og:description" content="The editorial build log for three atlases on one static engine. Canonical maps, data and corrections live on flavororigins.com.">
   <meta property="og:url" content="https://outlierweekly.com/flavor-origins/">
   <link rel="stylesheet" href="/styles.css">
   <meta name="google-site-verification" content="K40mjJ6Ih6QvEsyuPF-PcEN2CWAHxXBLck7MZ97-0O4" />
@@ -19,19 +19,28 @@
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "CollectionPage",
-        "name": "FlavorOrigins series",
-        "description": "The Outlier Weekly series on the FlavorOrigins atlases: spirits, spice, and coffee and tea.",
-        "url": "https://outlierweekly.com/flavor-origins/",
-        "isPartOf": {
-          "@type": "WebSite",
+        "@type": "Article",
+        "headline": "FlavorOrigins: The Atlas Build Log",
+        "description": "The editorial build log for the FlavorOrigins atlases: what shipped, what broke, and where the data is thin.",
+        "datePublished": "2026-12-01",
+        "dateModified": "2026-12-02",
+        "author": {
+          "@type": "Person",
+          "name": "Cemini23",
+          "url": "https://outlierweekly.com/about/"
+        },
+        "publisher": {
+          "@type": "Organization",
           "name": "Outlier Weekly",
           "url": "https://outlierweekly.com/"
         },
+        "mainEntityOfPage": "https://outlierweekly.com/flavor-origins/",
         "about": [
-          { "@type": "Thing", "name": "World Spirits Atlas" },
-          { "@type": "Thing", "name": "World Spice & Chili Atlas" },
-          { "@type": "Thing", "name": "World Coffee & Tea Atlas" }
+          { "@type": "WebSite", "name": "FlavorOrigins", "url": "https://flavororigins.com/" },
+          { "@type": "WebSite", "name": "World Spirits Atlas", "url": "https://flavororigins.com/spirits/" },
+          { "@type": "WebSite", "name": "World Spice & Chili Atlas", "url": "https://flavororigins.com/spices/" },
+          { "@type": "WebSite", "name": "World Coffee & Tea Atlas", "url": "https://flavororigins.com/coffee-tea/" },
+          { "@type": "WebSite", "name": "TerroirKit", "url": "https://terroirkit.dev/" }
         ]
       },
       {
@@ -67,17 +76,26 @@
   </header>
 
   <main id="main">
-    <h1>FlavorOrigins: three open atlases</h1>
-    <p class="muted">Outlier Weekly series · <time datetime="2026-12-01">1 December 2026</time></p>
-    <p class="lede">FlavorOrigins maps what we eat and drink. Three atlases run on one static engine: World Spirits, World Spice &amp; Chili, and World Coffee &amp; Tea. Each one publishes its sources, its legal records, and the places where the data is still thin.</p>
+    <h1>FlavorOrigins: the build log</h1>
+    <p class="muted updated">Outlier Weekly series · Published <time datetime="2026-12-01">1 December 2026</time> · Updated <time datetime="2026-12-02">2 December 2026</time></p>
+    <p class="lede">FlavorOrigins is the atlas desk. This page is the editorial build log: what shipped, what broke, and where the data is still thin. The canonical maps, region pages, and datasets live on flavororigins.com. This hub points at them; it does not re-describe them.</p>
+
+    <div class="takeaways">
+      <h2>Key takeaways</h2>
+      <ul>
+        <li>Three atlases run on one static engine: spirits, spice, and coffee and tea.</li>
+        <li>The build log covers licence gating, static tiles, verbatim legal clauses, and honest gaps.</li>
+        <li>Canonical region and expression pages live on flavororigins.com, not on this hub.</li>
+        <li>Corrections and missing-region reports go to claudio@flavororigins.com.</li>
+      </ul>
+    </div>
 
     <div class="card">
-      <h2>The three live atlases</h2>
+      <h2>Canonical atlases</h2>
       <ul>
-        <li><a href="https://flavororigins.com/spirits/">World Spirits Atlas</a> — 709 expressions, 450 regions, 252 cocktails.</li>
-        <li><a href="https://flavororigins.com/spices/">World Spice &amp; Chili Atlas</a> — 65 expressions, 35 blends, 35 milestones.</li>
-        <li><a href="https://flavororigins.com/coffee-tea/">World Coffee &amp; Tea Atlas</a> — 100 expressions, 95 regions, 30 compositions.</li>
-        <li>Corrections and bug reports: <a href="mailto:claudio@flavororigins.com">claudio@flavororigins.com</a>.</li>
+        <li><a href="https://flavororigins.com/spirits/">World Spirits Atlas</a> — canonical maps, regions, and data.</li>
+        <li><a href="https://flavororigins.com/spices/">World Spice &amp; Chili Atlas</a> — canonical maps, blends, and data.</li>
+        <li><a href="https://flavororigins.com/coffee-tea/">World Coffee &amp; Tea Atlas</a> — canonical maps, origins, and data.</li>
       </ul>
     </div>
 
@@ -86,27 +104,25 @@
     <ul class="letters" data-series="flavor-origins"></ul>
     <noscript><p>Read the series at <a href="https://outlierweekly.substack.com/archive">the Substack archive</a>.</p></noscript>
 
-    <h2>What is FlavorOrigins?</h2>
-    <p>FlavorOrigins is the atlas desk. It is not a recipe collection. It is a set of interactive maps that place a spirit, a spice, or a coffee and tea origin in its legal and geographic context, then show the source behind each claim.</p>
-    <p>The engine is MIT-licensed. The curated data is CC BY 4.0. The source repository stays private while the launch is reviewed; corrections go to the email above.</p>
+    <h2>What the build log follows</h2>
+    <p>The series follows the engineering and editorial choices behind the atlases, not the atlas catalogue itself: how one schema covers three domains, how a licence gate rejects share-alike and non-commercial sources, how static tiles replace a tile server, how legal text is verified against primary documents, and where the data still needs work.</p>
+    <p>When a letter names a region, a clause, or a tile budget, the canonical detail sits on <a href="https://flavororigins.com/">flavororigins.com</a>. This page keeps the narrative and the corrections file.</p>
 
-    <h2>What the series covers</h2>
+    <h2>What lives where</h2>
     <ul>
-      <li><strong>World Spirits.</strong> Statutory GI polygons, traditional cultural territories, tasting structure, and verbatim clauses from primary eAmbrosia specifications.</li>
-      <li><strong>World Spice &amp; Chili.</strong> The 2026 ASTA Scoville revision, ISO saffron tiers, a coumarin calculator, and the difference between a national GI umbrella and a named sub-region.</li>
-      <li><strong>World Coffee &amp; Tea.</strong> SCA and CQI scoring kept separate, the 2025 Liberica split, six tea categories by mechanism, and a geocoding ledger that marks approximations instead of drawing borders.</li>
+      <li>Canonical maps, entity pages, and datasets: <a href="https://flavororigins.com/">flavororigins.com</a>.</li>
+      <li>Series letters and build notes: this hub and <a href="https://outlierweekly.substack.com/archive">Substack</a>.</li>
+      <li>The engine: <a href="https://terroirkit.dev/">terroirkit.dev</a>.</li>
+      <li>Corrections and missing regions: <a href="mailto:claudio@flavororigins.com">claudio@flavororigins.com</a>.</li>
     </ul>
 
-    <h2>How the data is built</h2>
-    <ul>
-      <li>A licence gate runs before ingest. It rejects ODbL, share-alike, non-commercial, GADM, and MPL inputs. The package audit covers 456 packages and returns zero copyleft, zero non-commercial, and zero share-alike.</li>
-      <li>Legal text is primary-source. Each clause must be a substring of the specification document, or the validator rejects it.</li>
-      <li>Geometry is honest. Where a GI has no polygon, the map plots a point or a country fallback and labels the mode. It does not draw a border to fill the gap.</li>
-      <li>The build is static. There is no tile server and no per-tile meter. Tiles are one PMTiles archive per atlas, read with HTTP range requests.</li>
+    <h2>Portfolio</h2>
+    <ul class="portfolio">
+      <li><a href="https://flavororigins.com/">FlavorOrigins</a> — the three atlases and their canonical data.</li>
+      <li><a href="https://youratto.com/">Atto</a> — Italian civil-record paperwork.</li>
+      <li><a href="https://guruwatcher.com/">GuruWatcher</a> — newsletter levels to Discord, alert-only.</li>
+      <li><a href="https://terroirkit.dev/">TerroirKit</a> — the MIT-licensed atlas engine.</li>
     </ul>
-
-    <h2>Corrections</h2>
-    <p>Send a source, a correction, or a missing region to <a href="mailto:claudio@flavororigins.com">claudio@flavororigins.com</a>. Include the atlas and the region or expression name.</p>
 
     <div class="note">FlavorOrigins is a data project. The maps and records are informational. They are not legal advice, and they are not a substitute for the official specification of a protected name.</div>
     <p>Subscribe at <a href="https://outlierweekly.substack.com/subscribe">outlierweekly.substack.com/subscribe</a>. The letter is free to read.</p>

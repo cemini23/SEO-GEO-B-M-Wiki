@@ -1,4 +1,98 @@
+# Public editorial routes are open. Private, admin and auth routes are closed.
 User-agent: *
 Allow: /
+Disallow: /mfg
+Disallow: /motek
+Disallow: /boathouse
+Disallow: /api/
+Disallow: /publish/
+
+User-agent: Googlebot
+Allow: /
+Disallow: /mfg
+Disallow: /motek
+Disallow: /boathouse
+Disallow: /api/
+Disallow: /publish/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /mfg
+Disallow: /motek
+Disallow: /boathouse
+Disallow: /api/
+Disallow: /publish/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /mfg
+Disallow: /motek
+Disallow: /boathouse
+Disallow: /api/
+Disallow: /publish/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /mfg
+Disallow: /motek
+Disallow: /boathouse
+Disallow: /api/
+Disallow: /publish/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /mfg
+Disallow: /motek
+Disallow: /boathouse
+Disallow: /api/
+Disallow: /publish/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /mfg
+Disallow: /motek
+Disallow: /boathouse
+Disallow: /api/
+Disallow: /publish/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /mfg
+Disallow: /motek
+Disallow: /boathouse
+Disallow: /api/
+Disallow: /publish/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /mfg
+Disallow: /motek
+Disallow: /boathouse
+Disallow: /api/
+Disallow: /publish/
+
+User-agent: Applebot
+Allow: /
+Disallow: /mfg
+Disallow: /motek
+Disallow: /boathouse
+Disallow: /api/
+Disallow: /publish/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /mfg
+Disallow: /motek
+Disallow: /boathouse
+Disallow: /api/
+Disallow: /publish/
+
+User-agent: CCBot
+Allow: /
+Disallow: /mfg
+Disallow: /motek
+Disallow: /boathouse
+Disallow: /api/
+Disallow: /publish/
 
 Sitemap: https://outlierweekly.com/sitemap.xml

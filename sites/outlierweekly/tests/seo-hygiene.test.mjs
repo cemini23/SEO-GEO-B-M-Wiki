@@ -1,0 +1,113 @@
+// Crawl hygiene, JSON-LD, and Markdown negotiation checks.
+// Run: node --test tests/*.test.mjs
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import worker from "../src/index.js";
+
+const root = dirname(fileURLToPath(import.meta.url));
+const publicDir = join(root, "../public");
+const read = (path) => readFileSync(join(publicDir, path), "utf8");
+
+const flavorHub = read("flavor-origins/index.html");
+const spcx = read("spcx-anthropic/index.html");
+const robots = read("robots.txt");
+const sitemap = read("sitemap.xml");
+const llms = read("llms.txt");
+
+let fail = 0;
+const ok = (name, cond, extra = "") => {
+  if (cond) console.log("PASS", name);
+  else { fail += 1; console.log("FAIL", name, extra); }
+};
+
+const assets = {
+  fetch: async (req) => {
+    const pathname = new URL(req.url).pathname;
+    if (pathname === "/flavor-origins/") {
+      return new Response(flavorHub, { status: 200, headers: { "Content-Type": "text/html" } });
+    }
+    if (pathname === "/motek" || pathname === "/motek/" || pathname === "/boathouse" || pathname === "/boathouse/") {
+      return new Response("unlisted", { status: 200, headers: { "Content-Type": "text/html" } });
+    }
+    return new Response("nf", { status: 404 });
+  },
+};
+const env = { ASSETS: assets };
+const call = (path, init = {}) =>
+  worker.fetch(new Request("https://outlierweekly.com" + path, init), env);
+
+// --- 1. robots.txt ----------------------------------------------------------
+for (const bot of ["Googlebot", "Bingbot", "GPTBot", "OAI-SearchBot", "ClaudeBot", "PerplexityBot", "CCBot"]) {
+  ok(`robots allows ${bot}`, robots.includes(`User-agent: ${bot}`));
+}
+for (const path of ["/mfg", "/motek", "/boathouse", "/api/", "/publish/"]) {
+  ok(`robots disallows ${path}`, robots.includes(`Disallow: ${path}`));
+}
+ok("robots keeps public routes open", !/Disallow: \/\s*$/m.test(robots));
+
+// --- 2. sitemap and llms exclude private routes ----------------------------
+const privatePattern = /\/(mfg|motek|boathouse|api|publish)(\/|\b)/i;
+ok("sitemap has no private routes", !privatePattern.test(sitemap));
+ok("sitemap includes flavor-origins", sitemap.includes("https://outlierweekly.com/flavor-origins/"));
+ok("sitemap only lists outlierweekly URLs", Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g))
+  .every((match) => match[1].startsWith("https://outlierweekly.com/")));
+ok("llms has no private routes", !privatePattern.test(llms));
+ok("llms lists the Dec 1 letter", llms.includes("three-atlases-one-static-engine"));
+ok("llms lists the portfolio", ["flavororigins.com", "youratto.com", "guruwatcher.com", "terroirkit.dev"]
+  .every((host) => llms.includes(host)));
+
+// --- 3. JSON-LD and visible dates ------------------------------------------
+for (const type of ["Article", "Person", "Organization", "BreadcrumbList"]) {
+  ok(`flavor hub JSON-LD has ${type}`, flavorHub.includes(`"@type": "${type}"`));
+}
+ok("flavor hub has datePublished", flavorHub.includes('"datePublished": "2026-12-01"'));
+ok("flavor hub has dateModified", flavorHub.includes('"dateModified": "2026-12-02"'));
+ok("flavor hub shows Updated", flavorHub.includes('class="muted updated"'));
+ok("spcx shows Updated", spcx.includes('class="muted updated"'));
+ok("flavor hub has key takeaways", flavorHub.includes('class="takeaways"'));
+
+// --- 4. Markdown negotiation on public routes ------------------------------
+const mdRes = await call("/flavor-origins/", { headers: { Accept: "text/markdown" } });
+const mdBody = await mdRes.text();
+ok("markdown status 200", mdRes.status === 200, mdRes.status);
+ok("markdown content type", (mdRes.headers.get("Content-Type") || "").startsWith("text/markdown"));
+ok("markdown varies on accept", (mdRes.headers.get("Vary") || "").includes("Accept"));
+ok("markdown starts with the H1", mdBody.includes("# FlavorOrigins: the build log"));
+ok("markdown is not HTML", !mdBody.includes("<html"));
+ok("markdown keeps canonical links", mdBody.includes("https://flavororigins.com/spirits/"));
+
+// --- 5. Gated/unlisted routes never negotiate Markdown ---------------------
+const gated = await call("/mfg", { headers: { Accept: "text/markdown" } });
+const gatedType = gated.headers.get("Content-Type") || "";
+ok("gated route is not markdown", !gatedType.includes("text/markdown"), gatedType);
+ok("gated route is noindex", (gated.headers.get("X-Robots-Tag") || "").includes("noindex"));
+
+const unlisted = await call("/motek", { headers: { Accept: "text/markdown" } });
+ok("unlisted route is not markdown", !(unlisted.headers.get("Content-Type") || "").includes("text/markdown"));
+ok("unlisted route is noindex", (unlisted.headers.get("X-Robots-Tag") || "").includes("noindex"));
+
+// --- 6. /api/latest is noindex ---------------------------------------------
+const realFetch = globalThis.fetch;
+globalThis.fetch = async () => new Response(JSON.stringify({
+  posts: [{
+    title: "Three Atlases, One Static Engine",
+    canonical_url: "https://outlierweekly.substack.com/p/three-atlases-one-static-engine",
+    post_date: "2026-12-01T14:03:08.000Z",
+    slug: "three-atlases-one-static-engine",
+    postTags: [{ slug: "atlas" }],
+  }],
+}), { status: 200 });
+try {
+  const apiRes = await call("/api/latest");
+  ok("api status 200", apiRes.status === 200);
+  ok("api is noindex", (apiRes.headers.get("X-Robots-Tag") || "").includes("noindex"));
+} finally {
+  globalThis.fetch = realFetch;
+}
+
+if (fail) {
+  console.log(`\n${fail} failed`);
+  process.exit(1);
+}
+console.log("\nall SEO hygiene checks passed");

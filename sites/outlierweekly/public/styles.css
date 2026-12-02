@@ -258,6 +258,46 @@ th {
   color: var(--text);
 }
 
+.takeaways {
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin: 18px 0;
+}
+
+.takeaways h2 {
+  margin-top: 0;
+  font-size: 1.15rem;
+}
+
+.takeaways ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.takeaways li {
+  margin: 6px 0;
+}
+
+.portfolio {
+  columns: 2;
+  column-gap: 28px;
+  padding-left: 1.1rem;
+}
+
+.portfolio li {
+  break-inside: avoid;
+  margin: 6px 0;
+}
+
+@media (max-width: 640px) {
+  .portfolio {
+    columns: 1;
+  }
+}
+
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.9em;

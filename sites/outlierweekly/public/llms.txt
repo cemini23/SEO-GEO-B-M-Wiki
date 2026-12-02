@@ -32,6 +32,7 @@ Letters live on [outlierweekly.substack.com](https://outlierweekly.substack.com/
 
 Newest, in order:
 
+- [Three Atlases, One Static Engine: 874 Expressions and Zero Tile Bills](https://outlierweekly.substack.com/p/three-atlases-one-static-engine) — 1 December 2026. Hub: [FlavorOrigins](https://outlierweekly.com/flavor-origins/). The trilogy letter on the spirits, spice, and coffee and tea atlases.
 - [Fifty Years of Cards. Ten Days of Ledger.](https://outlierweekly.substack.com/p/fifty-years-of-cards-ten-days-of) — 11 November 2026. Hub: [Collectibles](https://outlierweekly.com/collectibles/). A father-and-son card collection of 1,068 cards, 614 of which have no price. Why a sold comp is a claim and a grading submission is an option.
 - [Twenty Years of Cost. One Year of Revenue.](https://outlierweekly.substack.com/p/twenty-years-of-cost-one-year-of) — 2 November 2026. Hub: [Anthropic IPO](https://outlierweekly.com/anthropic-ipo/).
 - [The Town Changed Its Name. The Map Should Not Guess.](https://outlierweekly.substack.com/p/the-town-changed-its-name-the-map) — 26 October 2026. Hub: [Historical Atlas](https://outlierweekly.com/atlas/).
@@ -45,6 +46,13 @@ Newest, in order:
 - [The Short Is Not the Perp. It Is the Listing.](https://outlierweekly.substack.com/p/the-short-is-not-the-perp-it-is-the) — 24 August 2026. Hub: [SPCX / Anthropic](https://outlierweekly.com/spcx-anthropic/).
 - [The Hard Part Was Never Caring About Italy. It Was the Paperwork.](https://outlierweekly.substack.com/p/the-hard-part-was-never-caring-about) — 11 August 2026. Hub: [Atto](https://outlierweekly.com/atto/).
 - [Discord Only Fires When the Newsletter Level Is Real](https://outlierweekly.substack.com/p/discord-only-fires-when-the-newsletter) — 28 July 2026. Hub: [GuruWatcher](https://outlierweekly.com/guruwatcher/).
+
+## Portfolio
+
+- [FlavorOrigins](https://flavororigins.com/) — open atlases for spirits, spice, and coffee and tea.
+- [Atto](https://youratto.com/) — Italian civil-record paperwork.
+- [GuruWatcher](https://guruwatcher.com/) — newsletter levels to Discord, alert-only.
+- [TerroirKit](https://terroirkit.dev/) — the MIT-licensed atlas engine.
 
 ## Claim fence
 

@@ -33,7 +33,7 @@ const call = (path, init = {}) =>
 const hubRes = await call("/flavor-origins/");
 const hubBody = await hubRes.text();
 ok("hub returns 200", hubRes.status === 200, hubRes.status);
-ok("hub title", hubBody.includes("<title>FlavorOrigins: Three Open Atlases"));
+ok("hub title", hubBody.includes("<title>FlavorOrigins: The Atlas Build Log"));
 ok("hub canonical", hubBody.includes('rel="canonical" href="https://outlierweekly.com/flavor-origins/"'));
 ok("hub og:url", hubBody.includes('property="og:url" content="https://outlierweekly.com/flavor-origins/"'));
 ok("hub atlas links", [

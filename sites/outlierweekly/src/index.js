@@ -1637,6 +1637,7 @@ async function handleLatest() {
         ...SECURITY_HEADERS,
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "public, max-age=60, s-maxage=60",
+        "X-Robots-Tag": NOINDEX_HEADER,
       },
     });
   } catch {
@@ -1646,9 +1647,89 @@ async function handleLatest() {
         ...SECURITY_HEADERS,
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "no-store",
+        "X-Robots-Tag": NOINDEX_HEADER,
       },
     });
   }
+}
+
+// Public editorial routes eligible for Markdown negotiation. Gated routes are
+// never listed here, and the MFG/unlisted handlers run before this check.
+const PUBLIC_MARKDOWN_PATHS = new Set([
+  "/flavor-origins",
+  "/spcx-anthropic",
+  "/anthropic-ipo",
+  "/collectibles",
+  "/atlas",
+  "/swarmer",
+  "/rearmament",
+  "/voyager",
+  "/parlay",
+  "/tanbreez",
+  "/tungsten",
+  "/about",
+  "/methodology",
+]);
+
+function wantsMarkdown(request) {
+  const accept = request.headers.get("Accept") || "";
+  return accept.toLowerCase().includes("text/markdown");
+}
+
+function htmlToMarkdown(html, canonicalUrl) {
+  const mainMatch =
+    html.match(/<main[^>]*>([\s\S]*?)<\/main>/i) ||
+    html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  let text = mainMatch ? mainMatch[1] : html;
+  text = text
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<nav[\s\S]*?<\/nav>/gi, "")
+    .replace(/<header[\s\S]*?<\/header>/gi, "")
+    .replace(/<footer[\s\S]*?<\/footer>/gi, "")
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, "");
+  text = text
+    .replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, (_, inner) => `\n# ${inner.trim()}\n`)
+    .replace(/<h2[^>]*>([\s\S]*?)<\/h2>/gi, (_, inner) => `\n## ${inner.trim()}\n`)
+    .replace(/<h3[^>]*>([\s\S]*?)<\/h3>/gi, (_, inner) => `\n### ${inner.trim()}\n`)
+    .replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, (_, inner) => `- ${inner.trim()}\n`)
+    .replace(/<p[^>]*>([\s\S]*?)<\/p>/gi, (_, inner) => `${inner.trim()}\n\n`)
+    .replace(/<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_, href, label) => `[${label.trim()}](${href})`)
+    .replace(/<(strong|b)[^>]*>([\s\S]*?)<\/\1>/gi, (_, __, inner) => `**${inner.trim()}**`)
+    .replace(/<(em|i)[^>]*>([\s\S]*?)<\/\1>/gi, (_, __, inner) => `_${inner.trim()}_`)
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/^[ \t]+/gm, "");
+  text = text
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/\n\n- /g, "\n- ")
+    .trim();
+  return `${text}\n\nSource: ${canonicalUrl}\n`;
+}
+
+async function handleMarkdown(request, env, pathname) {
+  const assetUrl = new URL(request.url);
+  assetUrl.pathname = `${pathname}/`;
+  const htmlRes = await env.ASSETS.fetch(new Request(assetUrl, request));
+  if (!htmlRes.ok) return null;
+  const html = await htmlRes.text();
+  const canonicalUrl = `https://${APEX_HOST}${pathname}/`;
+  return new Response(htmlToMarkdown(html, canonicalUrl), {
+    status: 200,
+    headers: {
+      ...SECURITY_HEADERS,
+      "Content-Type": "text/markdown; charset=utf-8",
+      "Vary": "Accept",
+      "Cache-Control": "public, max-age=300",
+    },
+  });
 }
 
 export default {
@@ -1732,10 +1813,21 @@ export default {
       return handleLatest();
     }
 
+    // Markdown negotiation for public editorial routes only. Gated and unlisted
+    // routes were handled above, and nothing is served outside this allowlist.
+    if (request.method === "GET" && PUBLIC_MARKDOWN_PATHS.has(pathname) && wantsMarkdown(request)) {
+      const markdown = await handleMarkdown(request, env, pathname);
+      if (markdown) return markdown;
+    }
+
     // Everything else: serve owned static assets. Unknown paths use
     // public/404.html via assets.not_found_handling = "404-page".
     // Headers are set here because run_worker_first skips public/_headers.
     const assetResponse = await env.ASSETS.fetch(request);
-    return withSecurityHeaders(assetResponse);
+    const out = withSecurityHeaders(assetResponse);
+    if (PUBLIC_MARKDOWN_PATHS.has(pathname)) {
+      out.headers.set("Vary", "Accept");
+    }
+    return out;
   },
 };
