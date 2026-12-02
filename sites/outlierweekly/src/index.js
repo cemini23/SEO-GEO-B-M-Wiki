@@ -16,6 +16,24 @@ const SUBSTACK_BASE = "https://outlierweekly.substack.com";
 const APEX_HOST = "outlierweekly.com";
 const WWW_HOST = "www.outlierweekly.com";
 
+// One-off aliases while Substack's archive cache catches up with a slug change.
+// The RSS feed already carries the new URL; the archive API can lag for hours.
+const SLUG_ALIASES = {
+  "zero-copyleft-cartography-how-we": "three-atlases-one-static-engine",
+};
+
+function aliasedPostUrl(value) {
+  try {
+    const parsed = new URL(String(value));
+    const slug = parsed.pathname.replace(/^\/p\//, "");
+    const alias = SLUG_ALIASES[slug];
+    if (alias) parsed.pathname = `/p/${alias}`;
+    return parsed.toString();
+  } catch {
+    return String(value);
+  }
+}
+
 const SECURITY_HEADERS = {
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
   "X-Content-Type-Options": "nosniff",
@@ -1547,15 +1565,18 @@ async function fetchArchivePosts() {
   const posts = (Array.isArray(data && data.posts) ? data.posts : [])
     .filter((post) => post && post.title && post.canonical_url)
     .slice(0, 12)
-    .map((post) => ({
-      title: String(post.title),
-      url: String(post.canonical_url),
-      date: String(post.post_date || ""),
-      slug: String(post.slug || ""),
-      tags: Array.isArray(post.postTags)
-        ? post.postTags.map((tag) => String((tag && tag.slug) || "")).filter(Boolean)
-        : [],
-    }));
+    .map((post) => {
+      const url = aliasedPostUrl(post.canonical_url);
+      return {
+        title: String(post.title),
+        url,
+        date: String(post.post_date || ""),
+        slug: url.split("/p/")[1] || String(post.slug || ""),
+        tags: Array.isArray(post.postTags)
+          ? post.postTags.map((tag) => String((tag && tag.slug) || "")).filter(Boolean)
+          : [],
+      };
+    });
   if (!posts.length) throw new Error("empty archive");
   return posts;
 }
@@ -1584,7 +1605,7 @@ async function fetchFeedPosts() {
         const found = block.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
         return found ? clean(found[1]) : "";
       };
-      const url = pick("link");
+      const url = aliasedPostUrl(pick("link"));
       const parsed = pick("pubDate") ? new Date(pick("pubDate")) : null;
       return {
         title: pick("title"),

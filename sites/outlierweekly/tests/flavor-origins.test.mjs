@@ -74,6 +74,25 @@ try {
   globalThis.fetch = realFetch;
 }
 
+// --- 2a. the old Dec 1 slug is aliased to the corrected URL ----------------
+globalThis.fetch = async () => new Response(JSON.stringify({
+  posts: [{
+    title: "Three Atlases, One Static Engine",
+    canonical_url: "https://outlierweekly.substack.com/p/zero-copyleft-cartography-how-we",
+    post_date: "2026-12-01T14:03:08.000Z",
+    slug: "zero-copyleft-cartography-how-we",
+    postTags: [{ slug: "atlas" }],
+  }],
+}), { status: 200 });
+try {
+  const aliasRes = await call("/api/latest");
+  const aliasJson = await aliasRes.json();
+  ok("old slug is aliased", aliasJson.posts[0].url.endsWith("/p/three-atlases-one-static-engine"));
+  ok("aliased slug field", aliasJson.posts[0].slug === "three-atlases-one-static-engine");
+} finally {
+  globalThis.fetch = realFetch;
+}
+
 // --- 2b. a 429 on the archive falls back to the RSS feed -------------------
 const feedXml = `<?xml version="1.0"?><rss><channel><item>` +
   `<title><![CDATA[Three Atlases, One Static Engine]]></title>` +
