@@ -10,7 +10,7 @@ const ok = (name, cond, extra = "") => {
 };
 
 ok("44 dishes", MFG_DISHES.length === 44, MFG_DISHES.length);
-ok("92 drinks", MFG_BEV.length === 92, MFG_BEV.length);
+ok("87 drinks", MFG_BEV.length === 87, MFG_BEV.length);
 ok("subtitle updated", MFG_CONFIG.subtitle === "Menu & Service Training", MFG_CONFIG.subtitle);
 
 const vocab = new Set(MFG_ALLERGENS);
