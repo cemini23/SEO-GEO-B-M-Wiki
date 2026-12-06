@@ -307,6 +307,21 @@ ok("a fully reverted menu matches the baseline count",
 const me8 = await (await call("/mfg/me", { headers: { Cookie: staffCookie } })).json();
 ok("/mfg/me returns to the deck version too", me8.menuVersion === MFG_CONFIG.updated, me8.menuVersion);
 
+// --- 5b. hiding stops at the menu floor ------------------------------------
+let floor = null;
+for (const dish of MFG_DISHES) {
+  const res = await call("/mfg/api/admin/menu/delete", jsonInit(adminCookie, {
+    itemKey: `dish:${dish.name}`, requireReack: false,
+  }));
+  if (res.status !== 200) { floor = res; break; }
+}
+const floorBody = floor ? await floor.json() : {};
+const afterFloor = await (await call("/mfg/api/admin/menu", { headers: { Cookie: adminCookie } })).json();
+const activeDishes = afterFloor.items.filter((i) => i.itemType === "dish" && !i.isDeleted).length;
+ok("hiding is refused at the floor", !!floor && floor.status === 400, floor && floor.status);
+ok("the floor message names the limit", /five active items/i.test(floorBody.error || ""), floorBody.error);
+ok("five active dishes remain", activeDishes === 5, activeDishes);
+
 // --- 6. no D1 binding -------------------------------------------------------
 const noDb = { ASSETS: assets, MFG_QUIZ_PASSWORD: QUIZ_SECRET, MFG_ADMIN_PASSWORD: ADMIN_SECRET };
 const noDbSave = await call("/mfg/api/admin/menu/save", jsonInit(adminCookie, { itemType: "dish", data: custom }), noDb);

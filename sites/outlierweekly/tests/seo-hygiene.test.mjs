@@ -105,7 +105,7 @@ const gated = await call("/mfg", { headers: { Accept: "text/markdown" } });
 const gatedType = gated.headers.get("Content-Type") || "";
 ok("gated route is not markdown", !gatedType.includes("text/markdown"), gatedType);
 ok("gated route is noindex", (gated.headers.get("X-Robots-Tag") || "").includes("noindex"));
-ok("gated route has no CSP", !gated.headers.get("Content-Security-Policy"));
+ok("gated route carries a CSP", (gated.headers.get("Content-Security-Policy") || "").includes("default-src 'self'"));
 ok("gated route keeps no-store", (gated.headers.get("Cache-Control") || "").includes("no-store"));
 
 const unlisted = await call("/motek", { headers: { Accept: "text/markdown" } });

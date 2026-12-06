@@ -60,6 +60,59 @@ function makeDb() {
           return { success: true };
         },
         async all() {
+          if (/COUNT\(\*\) AS n FROM attempts/i.test(sql)) {
+            return { results: [{ n: attemptRows.length }] };
+          }
+          if (/GROUP BY staff_id/i.test(sql)) {
+            const byStaff = {};
+            attemptRows.forEach((a) => {
+              const id = String(a.staff_id);
+              if (!byStaff[id]) byStaff[id] = { staff_id: id, attempts: 0, correct: 0, allergen_attempts: 0, allergen_correct: 0 };
+              byStaff[id].attempts += 1;
+              if (Number(a.is_correct) === 1) byStaff[id].correct += 1;
+              if (Number(a.is_allergen) === 1) {
+                byStaff[id].allergen_attempts += 1;
+                if (Number(a.is_correct) === 1) byStaff[id].allergen_correct += 1;
+              }
+            });
+            return { results: Object.values(byStaff) };
+          }
+          if (/GROUP BY question_id/i.test(sql)) {
+            const byQ = {};
+            attemptRows.forEach((a) => {
+              const id = String(a.question_id);
+              if (!byQ[id]) byQ[id] = { question_id: id, kind: a.kind, section: a.section, dish_name: a.dish_name, is_allergen: a.is_allergen, attempts: 0, misses: 0 };
+              byQ[id].attempts += 1;
+              if (Number(a.is_correct) !== 1) byQ[id].misses += 1;
+            });
+            return { results: Object.values(byQ) };
+          }
+          if (/GROUP BY 1/i.test(sql)) {
+            const bySection = {};
+            attemptRows.forEach((a) => {
+              const id = String(a.section || "Unassigned");
+              if (!bySection[id]) bySection[id] = { section: id, attempts: 0, correct: 0 };
+              bySection[id].attempts += 1;
+              if (Number(a.is_correct) === 1) bySection[id].correct += 1;
+            });
+            return { results: Object.values(bySection) };
+          }
+          if (/GROUP BY kind/i.test(sql)) {
+            const byKind = {};
+            attemptRows.forEach((a) => {
+              const id = String(a.kind || "unknown");
+              if (!byKind[id]) byKind[id] = { kind: id, attempts: 0, correct: 0 };
+              byKind[id].attempts += 1;
+              if (Number(a.is_correct) === 1) byKind[id].correct += 1;
+            });
+            return { results: Object.values(byKind) };
+          }
+          if (/ROW_NUMBER\(\) OVER/i.test(sql)) {
+            const latest = {};
+            examRows.slice().sort((a, b) => Number(b.created_at) - Number(a.created_at))
+              .forEach((run) => { if (!latest[run.staff_id]) latest[run.staff_id] = run; });
+            return { results: Object.values(latest) };
+          }
           if (/FROM staff/i.test(sql)) return { results: staffRows };
           if (/FROM attempts/i.test(sql)) return { results: attemptRows };
           if (/FROM exam_runs/i.test(sql)) return { results: examRows };
@@ -187,6 +240,44 @@ ok("blind spots find the most-missed question", summary.blindSpots[0].question_i
 ok("blind spots flag allergens", summary.blindSpots[0].is_allergen === true);
 ok("heatmap groups by section", summary.sectionHeatmap.bySection.some((s) => s.section === "Antipasti" && s.pct === 33.3));
 ok("heatmap groups by kind", summary.sectionHeatmap.byKind.some((k) => k.kind === "contains"));
+
+// The SQL aggregate path must produce the same dashboard as raw rows.
+const totals = {};
+const qAgg = {};
+const sAgg = {};
+const kAgg = {};
+attemptRows.forEach((a) => {
+  const id = String(a.staff_id);
+  if (!totals[id]) totals[id] = { staff_id: id, attempts: 0, correct: 0, allergen_attempts: 0, allergen_correct: 0 };
+  totals[id].attempts += 1;
+  if (Number(a.is_correct) === 1) totals[id].correct += 1;
+  if (Number(a.is_allergen) === 1) {
+    totals[id].allergen_attempts += 1;
+    if (Number(a.is_correct) === 1) totals[id].allergen_correct += 1;
+  }
+  if (!qAgg[a.question_id]) qAgg[a.question_id] = { question_id: a.question_id, kind: a.kind, section: a.section, dish_name: a.dish_name, is_allergen: a.is_allergen, attempts: 0, misses: 0 };
+  qAgg[a.question_id].attempts += 1;
+  if (Number(a.is_correct) !== 1) qAgg[a.question_id].misses += 1;
+  const sec = a.section || "Unassigned";
+  if (!sAgg[sec]) sAgg[sec] = { section: sec, attempts: 0, correct: 0 };
+  sAgg[sec].attempts += 1;
+  if (Number(a.is_correct) === 1) sAgg[sec].correct += 1;
+  if (!kAgg[a.kind]) kAgg[a.kind] = { kind: a.kind, attempts: 0, correct: 0 };
+  kAgg[a.kind].attempts += 1;
+  if (Number(a.is_correct) === 1) kAgg[a.kind].correct += 1;
+});
+const aggregated = mfgBuildSummary({
+  staffRows,
+  attemptTotals: Object.values(totals),
+  questionAggregates: Object.values(qAgg),
+  sectionAggregates: Object.values(sAgg),
+  kindAggregates: Object.values(kAgg),
+  examRows,
+  menuVersion: CURRENT,
+  now,
+});
+ok("aggregate summary matches the raw summary",
+  JSON.stringify(aggregated) === JSON.stringify(summary));
 
 // --- verify stamp -----------------------------------------------------------
 const verify = await call("/mfg/api/admin/verify", {

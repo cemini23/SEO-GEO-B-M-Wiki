@@ -33,6 +33,18 @@ for (const p of ["/%6dfg/", "/%6Dfg/", "//mfg/", "///mfg", "/mfg//", "/%6dfg/ind
   ok(`unauth ${p} is login or 404`, (r.status === 200 && body.includes('action="/mfg/login"')) || r.status === 404, `${r.status}`);
 }
 
+// --- 1b. CSP and icon redirect ---------------------------------------------
+const loginPage = await call("/mfg");
+const loginCsp = loginPage.headers.get("Content-Security-Policy") || "";
+ok("login page sets a CSP", loginCsp.includes("default-src 'self'"), loginCsp.slice(0, 60));
+ok("CSP forbids framing", loginCsp.includes("frame-ancestors 'none'"));
+ok("CSP allows inline script", loginCsp.includes("script-src 'self' 'unsafe-inline'"));
+const adminLogin = await call("/mfg/admin");
+ok("trainer login sets a CSP", (adminLogin.headers.get("Content-Security-Policy") || "").includes("default-src 'self'"));
+const legacyIcon = await call("/mfg/icon.svg");
+ok("legacy icon path redirects", legacyIcon.status === 301 &&
+  (legacyIcon.headers.get("Location") || "").endsWith("/mfg-icon.svg"), legacyIcon.status);
+
 // --- 2. malformed percent-encoding -> 400 -----------------------------------
 const bad = await call("/mfg/%E0%A4%A");
 ok("malformed encoding returns 400", bad.status === 400, bad.status);
@@ -77,6 +89,9 @@ const cookie = (good.headers.get("Set-Cookie") || "").split(";")[0];
 ok("correct password returns 303 with a cookie", good.status === 303 && cookie.includes("mfg_session="), good.status);
 const authed = await call("/mfg/data.json", { headers: { Cookie: cookie } });
 ok("authed data is 200", authed.status === 200, authed.status);
+ok("authed data sets a CSP", (authed.headers.get("Content-Security-Policy") || "").includes("default-src 'self'"));
+const authedPage = await call("/mfg", { headers: { Cookie: cookie } });
+ok("app shell sets a CSP", (authedPage.headers.get("Content-Security-Policy") || "").includes("default-src 'self'"));
 
 // --- 7. sibling apps untouched --------------------------------------------
 for (const p of ["/motek", "/boathouse", "/"]) {

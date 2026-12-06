@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Service Study">
 <link rel="manifest" href="/mfg-manifest.json">
+<link rel="apple-touch-icon" href="/mfg-icon-180.png">
 <title>Service Study</title>
 <style>
   :root {
@@ -2445,6 +2446,9 @@
     window.addEventListener("online", flushAttemptQueue);
     window.addEventListener("pagehide", saveExamDraft);
     setView("db");
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/mfg/sw.js", { scope: "/mfg/" }).catch(function () { /* offline shell is optional */ });
+    }
   }
 
   function showExpired() {

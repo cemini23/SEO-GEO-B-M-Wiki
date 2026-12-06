@@ -317,6 +317,16 @@ ok("no Mods row is rendered", !ui.includes("<b>Mods:</b>"));
 const deckSync = fs.readFileSync(new URL("../scripts/mfg_deck_sync.py", import.meta.url), "utf8");
 ok("deck sync backs up the previous snapshot", deckSync.includes(".bak.txt") && deckSync.includes("backup"));
 
+// --- 10. PWA completeness ---------------------------------------------------
+const manifest = JSON.parse(fs.readFileSync(new URL("../public/mfg-manifest.json", import.meta.url), "utf8"));
+ok("manifest lists a 192 icon", manifest.icons.some((i) => i.sizes === "192x192" && i.type === "image/png"));
+ok("manifest lists a 512 icon", manifest.icons.some((i) => i.sizes === "512x512" && i.type === "image/png"));
+ok("the page links an apple touch icon", ui.includes('rel="apple-touch-icon" href="/mfg-icon-180.png"'));
+ok("the page registers a service worker", ui.includes('serviceWorker.register("/mfg/sw.js"'));
+const sw = fs.readFileSync(new URL("../public/mfg/sw.js", import.meta.url), "utf8");
+ok("the service worker skips admin and API reads", sw.includes('"/mfg/admin"') && sw.includes('"/mfg/api/"'));
+ok("the service worker keeps data network-first", sw.includes('url.pathname === "/mfg/data.json"'));
+
 console.log(`\n${bankA.length} questions across ${new Set(bankA.map((q) => q.section)).size} sections`);
 console.log(fail === 0 ? "ALL PASS" : `${fail} FAILED`);
 process.exit(fail === 0 ? 0 : 1);

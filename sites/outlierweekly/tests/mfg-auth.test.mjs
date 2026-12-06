@@ -74,6 +74,9 @@ function makeDb(staffRows, examRows = []) {
           return { success: true };
         },
         async all() {
+          if (/FROM staff\s+WHERE name_norm/i.test(sql)) {
+            return { results: staffRows.filter((r) => r.name_norm === stmt.args[0]) };
+          }
           if (/FROM login_attempts/i.test(sql)) return { results: [...rateRows.values()] };
           if (/FROM exam_runs/i.test(sql)) {
             return { results: examRows.filter((r) => r.staff_id === stmt.args[0]).slice().reverse() };
@@ -350,6 +353,42 @@ const rotateWrong = await call("/mfg/login", {
 }, rotateEnv);
 ok("a wrong PIN still fails after rotation", rotateWrong.status === 303 &&
   rotateWrong.headers.get("Location") === "/mfg?error=pin", rotateWrong.headers.get("Location"));
+
+// --- 9b. Duplicate names with distinct PINs --------------------------------
+const twinRows = [
+  { id: "twin-1", name: "Maria Lopez", name_norm: "maria lopez", employee_id: "E-1", pin_hash: await pinHashFor("maria lopez", "1111"), role: "runner", acknowledged_version: "", acknowledged_at: null, verified_by: "", verified_at: null, created_at: 1, last_seen_at: 1 },
+];
+const twinEnv = { ASSETS: assets, MFG_QUIZ_PASSWORD: SECRET, MFG_DB: makeDb(twinRows) };
+const twinLogin = (pin, employeeId) => call("/mfg/login", {
+  method: "POST",
+  headers: { Origin: "https://outlierweekly.com", "CF-Connecting-IP": "203.0.113.77" },
+  body: new URLSearchParams({
+    password: SECRET, name: "Maria Lopez", pin, role: "runner",
+    ...(employeeId ? { employee_id: employeeId } : {}),
+  }),
+}, twinEnv);
+const firstTwin = await twinLogin("1111");
+const noEmployee = await twinLogin("2222");
+ok("a second person with the same name needs an employee id",
+  noEmployee.headers.get("Location") === "/mfg?error=pin",
+  noEmployee.headers.get("Location"));
+const secondTwin = await twinLogin("2222", "E-2");
+ok("the second person registers a separate row",
+  twinRows.some((row) => row.employee_id === "E-2" && row.name_norm === "maria lopez"), twinRows.length);
+ok("two staff with one name can both log in", firstTwin.status === 303 && secondTwin.status === 303,
+  `${firstTwin.status}/${secondTwin.status}`);
+const firstCookie = (firstTwin.headers.get("Set-Cookie") || "").split(";")[0];
+const secondCookie = (secondTwin.headers.get("Set-Cookie") || "").split(";")[0];
+const firstMe = await (await call("/mfg/me", { headers: { Cookie: firstCookie } }, twinEnv)).json();
+const secondMe = await (await call("/mfg/me", { headers: { Cookie: secondCookie } }, twinEnv)).json();
+ok("each twin gets their own staff row",
+  firstMe.staffId === "twin-1" && secondMe.staffId && secondMe.staffId !== "twin-1",
+  `${firstMe.staffId}/${secondMe.staffId}`);
+const twinWrong = await twinLogin("9999");
+ok("a wrong PIN still fails for a shared name",
+  twinWrong.headers.get("Location") === "/mfg?error=pin", twinWrong.headers.get("Location"));
+const secondAgain = await twinLogin("2222");
+ok("the second person logs in later without the id", secondAgain.status === 303);
 
 // --- 10. Rate limiting ------------------------------------------------------
 const rateIp = { "CF-Connecting-IP": "203.0.113.9" };

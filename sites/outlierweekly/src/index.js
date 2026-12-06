@@ -104,6 +104,13 @@ const MFG_RATE_WINDOW = 900;
 const MFG_RATE_MAX = 5;
 const MFG_RATE_LOCK = 900;
 const MFG_EXAM_TOKEN_INPUT = "exam-token-v1";
+// The app is a single inline HTML file by design, so inline script and style
+// must be allowed. Everything else stays on this origin.
+const MFG_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; " +
+  "style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+  "connect-src 'self' https://cloudflareinsights.com; " +
+  "frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
 function isMfgPath(pathname) {
   const p = normalizePath(pathname);
@@ -282,6 +289,7 @@ function mfgExpiredCookie() {
 function mfgNoStoreHeaders(extra) {
   return {
     ...SECURITY_HEADERS,
+    "Content-Security-Policy": MFG_CSP,
     "Cache-Control": "no-store",
     "X-Robots-Tag": NOINDEX_HEADER,
     ...extra,
@@ -327,8 +335,17 @@ async function mfgDbRun(env, sql, args) {
   }
 }
 
-async function mfgStaffByName(env, nameNorm) {
-  return mfgDbFirst(env, "SELECT * FROM staff WHERE name_norm = ?1", [nameNorm]);
+// Names are not unique any more: two people can share a name with different
+// PINs. Login matches every row for the name against the PIN hash.
+async function mfgStaffRowsByName(env, nameNorm) {
+  const db = mfgDb(env);
+  if (!db) return [];
+  try {
+    const result = await db.prepare("SELECT * FROM staff WHERE name_norm = ?1").bind(nameNorm).all();
+    return (result && result.results) || [];
+  } catch {
+    return [];
+  }
 }
 
 async function mfgStaffById(env, staffId) {
@@ -505,7 +522,17 @@ function mfgPct(part, total) {
 
 // One aggregation pass over the three tables. Small teams, so no need to push
 // the maths into SQL; this also keeps the shape identical in D1 and in tests.
-export function mfgBuildSummary({ staffRows, attemptRows, examRows, menuVersion, now }) {
+export function mfgBuildSummary({
+  staffRows,
+  attemptRows,
+  examRows,
+  attemptTotals,
+  questionAggregates,
+  sectionAggregates,
+  kindAggregates,
+  menuVersion,
+  now,
+}) {
   const nowSec = Number(now) || Math.floor(Date.now() / 1000);
   const rows = (staffRows || []).map((r) => ({
     id: String(r.id || ""),
@@ -527,47 +554,88 @@ export function mfgBuildSummary({ staffRows, attemptRows, examRows, menuVersion,
   rows.forEach((r) => { byId[r.id] = r; });
 
   const questionStats = {};
-  (attemptRows || []).forEach((a) => {
-    const staff = byId[String(a.staff_id || "")];
-    const isCorrect = Number(a.is_correct) === 1;
-    if (staff) {
-      staff.attempts += 1;
-      if (isCorrect) staff.correct += 1;
-      if (Number(a.is_allergen) === 1) {
-        staff.allergenAttempts += 1;
-        if (isCorrect) staff.allergenCorrect += 1;
-      }
-    }
-    const qid = String(a.question_id || "");
-    if (!qid) return;
-    if (!questionStats[qid]) {
-      questionStats[qid] = {
-        question_id: qid,
-        kind: String(a.kind || ""),
-        section: String(a.section || ""),
-        dish_name: String(a.dish_name || ""),
-        is_allergen: Number(a.is_allergen) === 1,
-        attempts: 0,
-        misses: 0,
-      };
-    }
-    questionStats[qid].attempts += 1;
-    if (!isCorrect) questionStats[qid].misses += 1;
-  });
-
   const sections = {};
   const kinds = {};
-  (attemptRows || []).forEach((a) => {
-    const correct = Number(a.is_correct) === 1;
-    const section = String(a.section || "Unassigned");
-    const kind = String(a.kind || "unknown");
-    if (!sections[section]) sections[section] = { section, attempts: 0, correct: 0 };
-    sections[section].attempts += 1;
-    if (correct) sections[section].correct += 1;
-    if (!kinds[kind]) kinds[kind] = { kind, attempts: 0, correct: 0 };
-    kinds[kind].attempts += 1;
-    if (correct) kinds[kind].correct += 1;
-  });
+  if (Array.isArray(attemptTotals)) {
+    // Fast path: the dashboard sends SQL aggregates, not raw rows.
+    (attemptTotals || []).forEach((t) => {
+      const staff = byId[String(t.staff_id || "")];
+      if (!staff) return;
+      staff.attempts = Number(t.attempts) || 0;
+      staff.correct = Number(t.correct) || 0;
+      staff.allergenAttempts = Number(t.allergen_attempts) || 0;
+      staff.allergenCorrect = Number(t.allergen_correct) || 0;
+    });
+    (questionAggregates || []).forEach((q) => {
+      const qid = String(q.question_id || "");
+      if (!qid) return;
+      questionStats[qid] = {
+        question_id: qid,
+        kind: String(q.kind || ""),
+        section: String(q.section || ""),
+        dish_name: String(q.dish_name || ""),
+        is_allergen: Number(q.is_allergen) === 1,
+        attempts: Number(q.attempts) || 0,
+        misses: Number(q.misses) || 0,
+      };
+    });
+    (sectionAggregates || []).forEach((row) => {
+      const section = String(row.section || "Unassigned");
+      sections[section] = {
+        section,
+        attempts: Number(row.attempts) || 0,
+        correct: Number(row.correct) || 0,
+      };
+    });
+    (kindAggregates || []).forEach((row) => {
+      const kind = String(row.kind || "unknown");
+      kinds[kind] = {
+        kind,
+        attempts: Number(row.attempts) || 0,
+        correct: Number(row.correct) || 0,
+      };
+    });
+  } else {
+    (attemptRows || []).forEach((a) => {
+      const staff = byId[String(a.staff_id || "")];
+      const isCorrect = Number(a.is_correct) === 1;
+      if (staff) {
+        staff.attempts += 1;
+        if (isCorrect) staff.correct += 1;
+        if (Number(a.is_allergen) === 1) {
+          staff.allergenAttempts += 1;
+          if (isCorrect) staff.allergenCorrect += 1;
+        }
+      }
+      const qid = String(a.question_id || "");
+      if (!qid) return;
+      if (!questionStats[qid]) {
+        questionStats[qid] = {
+          question_id: qid,
+          kind: String(a.kind || ""),
+          section: String(a.section || ""),
+          dish_name: String(a.dish_name || ""),
+          is_allergen: Number(a.is_allergen) === 1,
+          attempts: 0,
+          misses: 0,
+        };
+      }
+      questionStats[qid].attempts += 1;
+      if (!isCorrect) questionStats[qid].misses += 1;
+    });
+
+    (attemptRows || []).forEach((a) => {
+      const correct = Number(a.is_correct) === 1;
+      const section = String(a.section || "Unassigned");
+      const kind = String(a.kind || "unknown");
+      if (!sections[section]) sections[section] = { section, attempts: 0, correct: 0 };
+      sections[section].attempts += 1;
+      if (correct) sections[section].correct += 1;
+      if (!kinds[kind]) kinds[kind] = { kind, attempts: 0, correct: 0 };
+      kinds[kind].attempts += 1;
+      if (correct) kinds[kind].correct += 1;
+    });
+  }
 
   const examsByStaff = {};
   (examRows || []).slice().sort((a, b) => Number(b.created_at) - Number(a.created_at)).forEach((run) => {
@@ -1009,12 +1077,47 @@ async function mfgAdminRows(env) {
       return [];
     }
   };
-  return {
-    staffRows: await read("SELECT * FROM staff"),
-    attemptRows: await read("SELECT * FROM attempts"),
-    // rowid breaks same-second ties so the newest insert always wins.
-    examRows: await read("SELECT * FROM exam_runs ORDER BY created_at DESC, rowid DESC"),
-  };
+
+  // Aggregate in SQL so the dashboard never scans the whole attempts table.
+  const [staffRows, attemptTotals, questionAggregates, sectionAggregates, kindAggregates, examRows] =
+    await Promise.all([
+      read("SELECT * FROM staff"),
+      read(
+        "SELECT staff_id, COUNT(*) AS attempts, SUM(is_correct) AS correct, " +
+          "SUM(is_allergen) AS allergen_attempts, " +
+          "SUM(CASE WHEN is_allergen = 1 THEN is_correct ELSE 0 END) AS allergen_correct " +
+          "FROM attempts GROUP BY staff_id"
+      ),
+      read(
+        "SELECT question_id, MAX(kind) AS kind, MAX(section) AS section, MAX(dish_name) AS dish_name, " +
+          "MAX(is_allergen) AS is_allergen, COUNT(*) AS attempts, " +
+          "SUM(CASE WHEN is_correct = 0 THEN 1 ELSE 0 END) AS misses " +
+          "FROM attempts GROUP BY question_id"
+      ),
+      read(
+        "SELECT COALESCE(NULLIF(section, ''), 'Unassigned') AS section, COUNT(*) AS attempts, " +
+          "SUM(is_correct) AS correct FROM attempts GROUP BY 1"
+      ),
+      read("SELECT kind, COUNT(*) AS attempts, SUM(is_correct) AS correct FROM attempts GROUP BY kind"),
+      read(
+        "SELECT * FROM (SELECT exam_runs.*, " +
+          "ROW_NUMBER() OVER (PARTITION BY staff_id ORDER BY created_at DESC, rowid DESC) AS rn " +
+          "FROM exam_runs) WHERE rn = 1"
+      ),
+    ]);
+
+  // If the aggregate queries are unavailable (older SQLite), fall back to the
+  // raw rows so the dashboard still renders.
+  const count = await read("SELECT COUNT(*) AS n FROM attempts");
+  const hasAttempts = (Number(count[0] && count[0].n) || 0) > 0;
+  if (hasAttempts && !attemptTotals.length) {
+    return {
+      staffRows,
+      attemptRows: await read("SELECT * FROM attempts"),
+      examRows: await read("SELECT * FROM exam_runs ORDER BY created_at DESC, rowid DESC"),
+    };
+  }
+  return { staffRows, attemptTotals, questionAggregates, sectionAggregates, kindAggregates, examRows };
 }
 
 function mfgMenuEditorItems(type, baseline, overrides) {
@@ -1170,6 +1273,7 @@ function mfgLoginPage(errorCode) {
     <div class="field">
       <label for="employee_id">Employee ID (optional)</label>
       <input id="employee_id" name="employee_id" type="text" autocomplete="off" inputmode="text">
+      <p class="tiny-note" style="text-align:left;margin:6px 0 0;">If a coworker shares your name, add your employee ID once to register as a separate person.</p>
     </div>
     <div class="field">
       <label for="pin">4-digit PIN</label>
@@ -1285,18 +1389,34 @@ async function handleMfg(request, env) {
     const legacyHash = pinSecret === secret ? "" : await mfgPinHash(secret, nameNorm, pin);
     let staffId = "";
 
-    const existing = await mfgStaffByName(env, nameNorm);
-    if (existing) {
-      const stored = typeof existing.pin_hash === "string" ? existing.pin_hash : "";
-      let verified = !!stored && mfgSafeEqual(pinHash, stored);
-      let needsRehash = false;
+    const candidates = await mfgStaffRowsByName(env, nameNorm);
+    let existing = null;
+    let needsRehash = false;
+    for (const row of candidates) {
+      const stored = typeof row.pin_hash === "string" ? row.pin_hash : "";
+      if (stored && mfgSafeEqual(pinHash, stored)) { existing = row; break; }
+    }
+    if (!existing) {
       // Rows written before MFG_PIN_SECRET existed still verify against the
       // team password. Migrate them on the first successful login.
-      if (!verified && stored && legacyHash && mfgSafeEqual(legacyHash, stored)) {
-        verified = true;
-        needsRehash = pinSecret !== secret;
+      for (const row of candidates) {
+        const stored = typeof row.pin_hash === "string" ? row.pin_hash : "";
+        if (stored && legacyHash && mfgSafeEqual(legacyHash, stored)) {
+          existing = row;
+          needsRehash = pinSecret !== secret;
+          break;
+        }
       }
-      if (!verified) return loginFail("pin");
+    }
+    if (candidates.length && !existing) {
+      // A second person with this name registers with their own employee id.
+      // Without one, a mismatched PIN is treated as a mistyped PIN, not a new
+      // identity.
+      const uniqueEmployee = employeeId &&
+        !candidates.some((row) => String(row.employee_id || "").toLowerCase() === employeeId.toLowerCase());
+      if (!uniqueEmployee) return loginFail("pin");
+    }
+    if (existing) {
       staffId = String(existing.id || "");
       if (!staffId) return fail("1");
       const nextEmployee = employeeId || String(existing.employee_id || "");
@@ -1413,6 +1533,7 @@ async function handleMfg(request, env) {
     out.headers.set("X-Robots-Tag", NOINDEX_HEADER);
     out.headers.set("Cache-Control", "no-store");
     out.headers.set("X-Frame-Options", "DENY");
+    out.headers.set("Content-Security-Policy", MFG_CSP);
     return out;
   }
 
@@ -1522,6 +1643,21 @@ async function handleMfg(request, env) {
       const now = Math.floor(Date.now() / 1000);
       const isCustom = itemKey.includes(":custom:");
       const baseName = itemKey.slice(`${itemType}:`.length);
+
+      // Keep a usable menu: never take a type below five active items.
+      let currentRows = [];
+      try {
+        const result = await env.MFG_DB.prepare("SELECT * FROM menu_overrides").all();
+        currentRows = (result && result.results) || [];
+      } catch { currentRows = []; }
+      const activeCount = mfgMenuEditorItems(itemType, itemType === "dish" ? MFG_DISHES : MFG_BEV, currentRows)
+        .filter((item) => !item.isDeleted).length;
+      if (activeCount - 1 < 5) {
+        return mfgJson(400, {
+          error: `cannot hide this item: the ${itemType} menu would drop below five active items`,
+        });
+      }
+
       let summary = "";
       if (isCustom) {
         const existing = await mfgDbFirst(env, "SELECT * FROM menu_overrides WHERE item_key = ?1", [itemKey]);
@@ -1812,6 +1948,7 @@ async function handleMfg(request, env) {
       out.headers.set("X-Robots-Tag", NOINDEX_HEADER);
       out.headers.set("Cache-Control", "no-store");
       out.headers.set("X-Frame-Options", "DENY");
+      out.headers.set("Content-Security-Policy", MFG_CSP);
       return out;
     }
     const errorCode = new URL(request.url).searchParams.get("error") || "";
@@ -2125,6 +2262,11 @@ export default {
         `https://${APEX_HOST}/spcx-anthropic/${url.search}`,
         301
       );
+    }
+
+    // The PWA icon moved out of the auth gate when the manifest did.
+    if (pathname === `${MFG_PREFIX}/icon.svg`) {
+      return Response.redirect(`https://${APEX_HOST}${MFG_PREFIX}-icon.svg${url.search}`, 301);
     }
 
     // Password-gated training exam. The gate runs before the assets binding
