@@ -113,14 +113,10 @@
   .bad { color: var(--red); }
   /* Pronunciation: a visible phonetic pill, plus a small speaker button. */
   .pron-pill { display: inline-block; margin-left: 8px; padding: 2px 9px; border-radius: 99px; background: var(--chip); color: var(--chip-text); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; vertical-align: middle; overflow-wrap: anywhere; }
-  .speak-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0; margin-left: 6px; border-radius: 99px; background: #0f172a; border: 1px solid var(--border); color: var(--accent); font-size: 0.95rem; line-height: 1; vertical-align: middle; }
+  .speak-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0; margin-left: 6px; border-radius: 99px; background: #0f172a; border: 1px solid var(--border); color: var(--accent); font-size: 0.95rem; line-height: 1; vertical-align: middle; }
   .speak-btn:hover { border-color: var(--accent); }
   .speak-btn.speaking { background: var(--accent); color: #000; border-color: var(--accent); }
   .speak-btn.voice-missing { opacity: 0.45; border-style: dashed; cursor: not-allowed; }
-  /* Touch targets: the speaker and the expired-session link must clear 44px. */
-  @media (pointer: coarse) {
-    .speak-btn { min-width: 44px; min-height: 44px; }
-  }
   #expired a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
   :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   .card-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
@@ -244,7 +240,7 @@
     <section id="quiz-view" hidden>
       <div class="stats-bar">
         <div class="stat">Question: <strong id="q-progress">1 / 1</strong></div>
-        <div class="stat">Score: <strong id="q-score">0 / 0 (—)</strong></div>
+        <div class="stat" title="Score across the current filters">Score (this filter): <strong id="q-score">0 / 0 (—)</strong></div>
         <div class="stat">Streak: <strong id="q-streak">0 🔥</strong></div>
       </div>
       <div class="card">
@@ -325,6 +321,15 @@
     </section>
 
     <section id="exam-view" hidden>
+      <div id="exam-resume" class="card" hidden>
+        <h2 style="margin-top:0;">Exam in progress</h2>
+        <p class="muted small" id="exam-resume-note"></p>
+        <div class="grade-row" style="justify-content:flex-start;">
+          <button type="button" id="exam-resume-btn">Resume exam</button>
+          <button type="button" id="exam-discard-btn">Discard</button>
+        </div>
+      </div>
+
       <div id="exam-setup" class="card">
         <h2>Test-out certification</h2>
         <p class="muted small">Timed exam. No answers show until you submit. To certify you need 90% overall and 100% on severe allergens.</p>
@@ -405,7 +410,7 @@
     ingredient: ["ingredient", "notingredient"],
     mise: ["mise"],
     beverage: ["tasting"],
-    steps: ["member", "notmember", "sort"]
+    steps: ["member", "notmember"]
   };
 
   // Role study tracks. A role narrows the question pool on top of the section
@@ -1159,24 +1164,26 @@
     });
     var unsafeNames = unsafe.map(function (d) { return d.name; });
     var scenarioPicks = seededShuffle(safeDishes, rngFor("scenario-order")).slice(0, 6);
-    scenarioPicks.forEach(function (answer) {
+    // Different wording per scenario so the six do not read as one repeated stem.
+    var scenarioStems = [
+      "A guest has a severe tree-nut and shellfish allergy. Which of these is safe as-is, with no modification?",
+      "The table has a tree-nut allergy and a shellfish allergy. Which dish can go out untouched?",
+      "A guest must avoid all tree nuts and shellfish. Which of these needs no changes?",
+      "Tree nuts and shellfish are both off the table for this guest. Which dish is safe without edits?",
+      "Which dish serves a tree-nut and shellfish allergic guest safely, exactly as written?",
+      "A severe tree-nut and shellfish allergy is at the table. Which of these is safe to serve as-is?"
+    ];
+    scenarioPicks.forEach(function (answer, index) {
       if (unsafeNames.length < 3) return;
       addQuestion(bank, {
         id: "scenario:" + answer.name, kind: "scenario", kicker: "Scenario check", section: answer.section,
         dishName: answer.name,
-        prompt: "A guest has a severe tree-nut and shellfish allergy. Which of these is safe as-is, with no modification?",
+        prompt: scenarioStems[index % scenarioStems.length],
         correct: answer.name, pool: unsafeNames
       });
     });
 
     // Steps of service.
-    var approachLabels = [];
-    var seenLabels = {};
-    data.steps.forEach(function (approach) {
-      if (!approach.approach || seenLabels[approach.approach]) return;
-      seenLabels[approach.approach] = true;
-      approachLabels.push(approach.approach);
-    });
     data.steps.forEach(function (approach) {
       var own = approach.steps.slice();
       var foreign = [];
@@ -1196,15 +1203,6 @@
           id: "notmember:" + approach.approach + ":" + i, kind: "notmember", kicker: "Steps of service", section: null,
           prompt: "Which of these is NOT part of the " + approach.approach + "?",
           correct: step, pool: own, explainKind: "steps", stepsApproach: approach.approach
-        });
-      });
-      own.forEach(function (step) {
-        var decoyLabels = approachLabels.filter(function (name) { return name !== approach.approach; });
-        if (decoyLabels.length < 3) return;
-        addQuestion(bank, {
-          id: "sort:" + approach.approach + ":" + step, kind: "sort", kicker: "Steps of service", section: null,
-          prompt: "Which approach includes \"" + step + "\"?",
-          correct: approach.approach, pool: decoyLabels, explainKind: "steps", stepsApproach: approach.approach
         });
       });
     });
@@ -1285,7 +1283,6 @@
       '<div class="row"><b>Drop line:</b> ' + (trim(dish.dropLine) ? esc(dish.dropLine) : '<span class="muted">none printed</span>') + "</div>" +
       (trim(dish.tasting) ? '<div class="row"><b>Tasting:</b> ' + esc(dish.tasting) + "</div>" : "") +
       '<div class="row"><b>Allergens:</b> ' + chips(dish.allergens) + "</div>" +
-      (trim(dish.mods) ? '<div class="row"><b>Mods:</b> ' + esc(dish.mods) + "</div>" : "") +
       (trim(dish.portionNote) ? '<div class="row"><b>Portion:</b> ' + esc(dish.portionNote) + "</div>" : "") +
       (trim(dish.notes) ? '<div class="row"><b>Notes:</b> ' + esc(dish.notes) + "</div>" : "");
   }
@@ -1305,7 +1302,7 @@
     var pron = pronFor(dish.name);
     var hay = [
       dish.name, dish.oneLiner, dish.dropLine, dish.ingredients, dish.allergenDetail,
-      dish.notes, dish.mods, dish.tasting, dish.section, dish.service, dish.price,
+      dish.notes, dish.tasting, dish.section, dish.service, dish.price,
       (dish.allergens || []).join(" "),
       pron ? pron.phonetic : ""
     ].join(" ").toLowerCase();
@@ -1335,7 +1332,6 @@
         (trim(d.tasting) ? '<div class="db-meta"><b>Tasting:</b> ' + esc(d.tasting) + "</div>" : "") +
         (trim(d.dropLine) ? '<div class="db-meta"><b>Drop:</b> ' + esc(d.dropLine) + "</div>" : "") +
         '<div class="db-meta">' + chips(d.allergens) + "</div>" +
-        (trim(d.mods) ? '<div class="db-meta"><b>Mods:</b> ' + esc(d.mods) + "</div>" : "") +
         (trim(d.portionNote) ? '<div class="db-meta"><b>Portion:</b> ' + esc(d.portionNote) + "</div>" : "") +
         (trim(d.notes) ? '<div class="db-meta"><b>Notes:</b> ' + esc(d.notes) + "</div>" : "") +
         '<div class="db-full">' +
@@ -1385,11 +1381,13 @@
   function renderQuiz() {
     var q = currentQuestion();
     $("q-progress").textContent = state.deck.length ? (state.index + 1) + " / " + state.deck.length : "0 / 0";
-    var answeredIds = Object.keys(state.answered);
+    // Score follows the active filters so it cannot contradict the deck progress.
+    var inFilter = {};
+    quizPool().forEach(function (item) { inFilter[item.id] = true; });
+    var answeredIds = Object.keys(state.answered).filter(function (id) { return inFilter[id] && BY_ID[id]; });
     var correctCount = 0;
     answeredIds.forEach(function (id) {
-      var item = BY_ID[id];
-      if (item && state.answered[id] === item.correctText) correctCount += 1;
+      if (state.answered[id] === BY_ID[id].correctText) correctCount += 1;
     });
     var total = answeredIds.length;
     var pct = total ? Math.round((correctCount / total) * 100) + "%" : "—";
@@ -1462,7 +1460,6 @@
       if (trim(d.tasting)) backParts.push("<div><b>Tasting:</b> " + esc(d.tasting) + "</div>");
       if (trim(d.dropLine)) backParts.push("<div><b>Drop line:</b> " + esc(d.dropLine) + "</div>");
       backParts.push("<div><b>Allergens:</b> " + chips(d.allergens) + "</div>");
-      if (trim(d.mods)) backParts.push("<div><b>Mods:</b> " + esc(d.mods) + "</div>");
       if (trim(d.portionNote)) backParts.push("<div><b>Portion:</b> " + esc(d.portionNote) + "</div>");
       if (trim(d.notes)) backParts.push("<div><b>Notes:</b> " + esc(d.notes) + "</div>");
       var kicker = "One-liner";
@@ -1652,6 +1649,99 @@
     else if (!signed) note.textContent = "Tick the attestation and sign your full name to enable submit.";
     else note.textContent = "";
   }
+  // ---------------------------------------------------- exam draft + resume
+  function examDraftKey() {
+    return "mfg_exam_draft_v1_" + ((me && me.staffId) || "anon");
+  }
+  function saveExamDraft() {
+    if (!exam || exam.submitted) return;
+    try {
+      window.localStorage.setItem(examDraftKey(), JSON.stringify({
+        token: exam.token,
+        runId: exam.runId,
+        role: exam.role,
+        minutes: exam.minutes,
+        startedAt: exam.startedAt,
+        deadlineMs: exam.deadline,
+        index: exam.index,
+        answers: exam.answers,
+        attestationChecked: $("exam-attest-check").checked,
+        attestationName: $("exam-attest-name").value,
+        questions: exam.questions
+      }));
+    } catch (err) { /* storage may be full */ }
+  }
+  function readExamDraft() {
+    try {
+      var raw = window.localStorage.getItem(examDraftKey());
+      if (!raw) return null;
+      var draft = JSON.parse(raw);
+      if (!draft || !draft.token || !Array.isArray(draft.questions) || !draft.questions.length) return null;
+      return draft;
+    } catch (err) { return null; }
+  }
+  function clearExamDraft() {
+    try { window.localStorage.removeItem(examDraftKey()); } catch (err) { /* ignore */ }
+    updateResumeBanner();
+  }
+  function updateResumeBanner() {
+    var banner = $("exam-resume");
+    if (!banner) return;
+    var draft = exam ? null : readExamDraft();
+    if (!draft) { banner.hidden = true; return; }
+    var answered = draft.answers ? Object.keys(draft.answers).length : 0;
+    var started = new Date(draft.startedAt || Date.now());
+    $("exam-resume-note").textContent = answered + " of " + draft.questions.length +
+      " answered · started " + started.toLocaleString();
+    banner.hidden = false;
+  }
+  function beginExamTimer() {
+    if (examTick) clearInterval(examTick);
+    examTick = setInterval(function () {
+      if (!exam) return;
+      $("exam-timer").textContent = examTimeText();
+      if (examTimeLeft() <= 0 && !exam.locked) {
+        exam.locked = true;
+        clearInterval(examTick);
+        examTick = null;
+        renderExam();
+        saveExamDraft();
+        // A signed attestation at 0:00 submits on its own; otherwise the
+        // button stays live and the note asks for the signature.
+        if (examSignatureReady()) submitExam();
+      }
+    }, 1000);
+  }
+  function resumeExam() {
+    var draft = readExamDraft();
+    if (!draft) { updateResumeBanner(); return; }
+    var deadline = Number(draft.deadlineMs) || (Date.now() + 15 * 60000);
+    exam = {
+      role: draft.role,
+      size: draft.questions.length,
+      minutes: draft.minutes || 15,
+      questions: draft.questions,
+      answers: draft.answers && typeof draft.answers === "object" ? draft.answers : {},
+      index: Math.max(0, Math.min(Number(draft.index) || 0, draft.questions.length - 1)),
+      startedAt: Number(draft.startedAt) || Date.now(),
+      deadline: deadline,
+      submitted: false,
+      locked: Date.now() >= deadline,
+      token: draft.token,
+      runId: draft.runId
+    };
+    $("exam-attest-check").checked = !!draft.attestationChecked;
+    $("exam-attest-name").value = draft.attestationName || "";
+    $("exam-setup").hidden = true;
+    $("exam-result").hidden = true;
+    $("exam-active").hidden = false;
+    $("exam-role-label").textContent = roleLabel(exam.role);
+    updateResumeBanner();
+    beginExamTimer();
+    renderExam();
+    if (exam.locked && examSignatureReady()) submitExam();
+  }
+
   function startExam() {
     var roleKey = $("exam-role").value || "captain";
     var spec = $("exam-size").value === "50" ? { size: 50, minutes: 25 } : { size: 30, minutes: 15 };
@@ -1704,20 +1794,9 @@
       $("exam-result").hidden = true;
       $("exam-active").hidden = false;
       $("exam-role-label").textContent = roleLabel(roleKey);
-      if (examTick) clearInterval(examTick);
-      examTick = setInterval(function () {
-        if (!exam) return;
-        $("exam-timer").textContent = examTimeText();
-        if (examTimeLeft() <= 0 && !exam.locked) {
-          exam.locked = true;
-          clearInterval(examTick);
-          examTick = null;
-          renderExam();
-          // A signed attestation at 0:00 submits on its own; otherwise the
-          // button stays live and the note asks for the signature.
-          if (examSignatureReady()) submitExam();
-        }
-      }, 1000);
+      clearExamDraft();
+      saveExamDraft();
+      beginExamTimer();
       renderExam();
     }).catch(function (err) {
       startBtn.disabled = false;
@@ -1755,7 +1834,7 @@
     if (kind === "one" || kind === "detail") return "One-liners";
     if (kind === "drop" || kind === "dropdetail") return "Drop lines";
     if (kind === "tasting") return "Tasting notes";
-    if (kind === "member" || kind === "notmember" || kind === "sort") return "Steps of service";
+    if (kind === "member" || kind === "notmember") return "Steps of service";
     return "Other";
   }
   function examTally() {
@@ -1796,7 +1875,8 @@
       attestationName: signature,
       attestedAt: Math.floor(Date.now() / 1000),
       breakdown: tally.groups,
-      persisted: false
+      persisted: false,
+      offline: true
     };
   }
   function submitExam() {
@@ -1805,6 +1885,7 @@
     if (!examSignatureReady() || !signature) return;
     exam.submitted = true;
     if (examTick) { clearInterval(examTick); examTick = null; }
+    flushAttemptQueue();
     var tally = examTally();
     // The server grades against the signed answer key; the local tally is only
     // the offline copy shown when the request cannot be made.
@@ -1830,6 +1911,7 @@
     });
   }
   function renderExamReceipt(receipt, tally) {
+    clearExamDraft();
     $("exam-active").hidden = true;
     $("exam-setup").hidden = true;
     var result = $("exam-result");
@@ -1867,7 +1949,10 @@
       "<dt>Severe allergens</dt><dd>" + receipt.allergenPct + "% (" + receipt.allergenCorrect + " of " + receipt.allergenTotal + ")</dd>" +
       "<dt>Time used</dt><dd>" + Math.floor((receipt.durationSec || 0) / 60) + " min " + ((receipt.durationSec || 0) % 60) + " sec</dd>" +
       "<dt>Timestamp</dt><dd>" + esc(when.toISOString().replace("T", " ").slice(0, 19)) + " UTC</dd>" +
-      "<dt>Receipt</dt><dd>" + esc(receipt.id) + (receipt.persisted === false ? " (not saved: no database)" : "") + "</dd>" +
+      "<dt>Receipt</dt><dd>" + esc(receipt.id) +
+        (receipt.persisted === false
+          ? (receipt.offline ? " (not saved: offline — retry when connected)" : " (not saved: no database)")
+          : "") + "</dd>" +
       "</dl>" +
       "<h3>Category breakdown</h3>" +
       '<div class="table-scroll"><table><thead><tr><th>Category</th><th>Correct</th><th>Rate</th></tr></thead><tbody>' + groupRows + "</tbody></table></div>" +
@@ -1934,7 +2019,10 @@
     if (next === "steps") renderSteps();
     if (next === "exam") {
       if (exam && !exam.submitted) renderExam();
-      else if ($("exam-result").hidden) loadExamHistory();
+      else if ($("exam-result").hidden) {
+        updateResumeBanner();
+        loadExamHistory();
+      }
     }
   }
 
@@ -1959,24 +2047,79 @@
   }
   // Fire-and-forget audit trail. The page never waits on it, and a failure
   // (offline, no D1) leaves the local score untouched.
-  function logAttempt(q, chosen) {
+  // Attempts that cannot reach the server are queued per staff member and
+  // flushed on reconnect, page load and before an exam submits.
+  var ATTEMPT_QUEUE_LIMIT = 200;
+  function attemptQueueKey() {
+    return "mfg_attempt_queue_v1_" + ((me && me.staffId) || "anon");
+  }
+  function readAttemptQueue() {
     try {
-      fetch("/mfg/api/attempt", {
-        method: "POST",
-        credentials: "same-origin",
-        keepalive: true,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          questionId: q.id,
-          kind: q.kind,
-          section: q.section || "",
-          dishName: q.dishName || "",
-          isAllergen: isAllergenQ(q),
-          isCorrect: chosen === q.correctText,
-          chosenText: chosen
-        })
-      }).catch(function () { return null; });
-    } catch (err) { /* ignore */ }
+      var raw = window.localStorage.getItem(attemptQueueKey());
+      var list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (err) { return []; }
+  }
+  function writeAttemptQueue(list) {
+    try {
+      window.localStorage.setItem(attemptQueueKey(), JSON.stringify(list.slice(-ATTEMPT_QUEUE_LIMIT)));
+    } catch (err) { /* private mode may refuse writes */ }
+  }
+  function queueAttempt(payload) {
+    var list = readAttemptQueue();
+    list.push(payload);
+    writeAttemptQueue(list);
+  }
+  function postAttempt(payload) {
+    return fetch("/mfg/api/attempt", {
+      method: "POST",
+      credentials: "same-origin",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+  }
+  var flushingAttempts = false;
+  function flushAttemptQueue() {
+    if (flushingAttempts) return;
+    var list = readAttemptQueue();
+    if (!list.length) return;
+    flushingAttempts = true;
+    var index = 0;
+    var step = function () {
+      if (index >= list.length) {
+        writeAttemptQueue([]);
+        flushingAttempts = false;
+        return;
+      }
+      postAttempt(list[index]).then(function (res) {
+        if (!res.ok) throw new Error("attempt rejected");
+        index += 1;
+        writeAttemptQueue(list.slice(index));
+        step();
+      }).catch(function () {
+        flushingAttempts = false;
+      });
+    };
+    step();
+  }
+  function logAttempt(q, chosen) {
+    var payload = {
+      questionId: q.id,
+      kind: q.kind,
+      section: q.section || "",
+      dishName: q.dishName || "",
+      isAllergen: isAllergenQ(q),
+      isCorrect: chosen === q.correctText,
+      chosenText: chosen
+    };
+    try {
+      postAttempt(payload).then(function (res) {
+        if (!res.ok) queueAttempt(payload);
+      }).catch(function () { queueAttempt(payload); });
+    } catch (err) {
+      queueAttempt(payload);
+    }
   }
   function step(delta) {
     if (!state.deck.length) return;
@@ -2123,28 +2266,39 @@
       var q = exam.questions[exam.index];
       exam.answers[q.id] = q.options[Number(btn.getAttribute("data-exam-opt"))];
       renderExam();
+      saveExamDraft();
     });
     $("exam-jump").addEventListener("click", function (e) {
       var btn = e.target.closest("[data-jump]");
       if (!btn || !exam) return;
       exam.index = Number(btn.getAttribute("data-jump"));
       renderExam();
+      saveExamDraft();
     });
     $("exam-prev").addEventListener("click", function () {
       if (!exam) return;
       exam.index = (exam.index - 1 + exam.questions.length) % exam.questions.length;
       renderExam();
+      saveExamDraft();
     });
     $("exam-next").addEventListener("click", function () {
       if (!exam) return;
       exam.index = (exam.index + 1) % exam.questions.length;
       renderExam();
+      saveExamDraft();
     });
-    $("exam-attest-check").addEventListener("change", updateExamSubmit);
-    $("exam-attest-name").addEventListener("input", updateExamSubmit);
+    $("exam-attest-check").addEventListener("change", function () { updateExamSubmit(); saveExamDraft(); });
+    $("exam-attest-name").addEventListener("input", function () { updateExamSubmit(); saveExamDraft(); });
+    $("exam-resume-btn").addEventListener("click", resumeExam);
+    $("exam-discard-btn").addEventListener("click", function () {
+      if (window.confirm("Discard the saved exam? Your answers are lost.")) clearExamDraft();
+    });
     $("exam-submit").addEventListener("click", submitExam);
     $("exam-abandon").addEventListener("click", function () {
-      if (window.confirm("Abandon this exam? Your answers are lost and nothing is submitted.")) resetExamSetup();
+      if (window.confirm("Abandon this exam? Your answers are lost and nothing is submitted.")) {
+        clearExamDraft();
+        resetExamSetup();
+      }
     });
     $("exam-result").addEventListener("click", function (e) {
       if (e.target.closest("[data-exam-print]")) { window.print(); return; }
@@ -2184,8 +2338,11 @@
   }
 
   // ------------------------------------------------------- menu re-acknowledge
+  function ackStorageKey() {
+    return "mfg_ack_v1_" + ((me && me.staffId) || "anon");
+  }
   function localAckVersion() {
-    try { return localStorage.getItem("mfg_ack_v1") || ""; } catch (err) { return ""; }
+    try { return localStorage.getItem(ackStorageKey()) || ""; } catch (err) { return ""; }
   }
   function renderAckBanner() {
     var version = DATA.config.updated || (me && me.menuVersion) || "";
@@ -2218,10 +2375,10 @@
         me = me || {};
         me.acknowledgedVersion = body.acknowledgedVersion;
       }
-      try { localStorage.setItem("mfg_ack_v1", version); } catch (err) { /* ignore */ }
+      try { localStorage.setItem(ackStorageKey(), version); } catch (err) { /* ignore */ }
       $("ack-banner").hidden = true;
     }).catch(function () {
-      try { localStorage.setItem("mfg_ack_v1", version); } catch (err) { /* ignore */ }
+      try { localStorage.setItem(ackStorageKey(), version); } catch (err) { /* ignore */ }
       $("ack-banner").hidden = true;
     }).then(function () {
       btn.disabled = false;
@@ -2283,6 +2440,10 @@
     $("loading").hidden = true;
     $("app").hidden = false;
     renderAckBanner();
+    updateResumeBanner();
+    flushAttemptQueue();
+    window.addEventListener("online", flushAttemptQueue);
+    window.addEventListener("pagehide", saveExamDraft);
     setView("db");
   }
 

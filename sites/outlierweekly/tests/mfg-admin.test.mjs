@@ -1,6 +1,8 @@
 // Trainer dashboard tests: admin auth, summary aggregation, CSV export.
 // Run: node tests/mfg-admin.test.mjs
 
+import fs from "node:fs";
+
 import worker, { mfgBuildSummary, mfgCsvCell, mfgSummaryCsv } from "../src/index.js";
 import { MFG_CONFIG } from "../src/mfg-data.js";
 
@@ -233,6 +235,12 @@ const injected = mfgBuildSummary({
 });
 const injectedCsv = mfgSummaryCsv(injected, "Ristorante Caruso");
 ok("export neutralises a malicious staff name", injectedCsv.includes("'=cmd") && !injectedCsv.includes(",=cmd"));
+
+// The verifier sign-off uses an inline modal, not window.prompt.
+const adminHtml = fs.readFileSync(new URL("../public/mfg/admin.html", import.meta.url), "utf8");
+ok("the verifier dialog is part of the page", adminHtml.includes('id="verify-modal"'));
+ok("no window.prompt call remains", !/window\.prompt\s*\(/.test(adminHtml));
+ok("the dialog has a confirm action", adminHtml.includes('id="verify-confirm"'));
 
 console.log(fail === 0 ? "\nALL PASS" : `\n${fail} FAILED`);
 process.exit(fail === 0 ? 0 : 1);

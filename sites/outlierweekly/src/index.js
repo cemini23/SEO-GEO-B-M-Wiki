@@ -479,7 +479,7 @@ export function mfgKindGroup(kind) {
   if (kind === "one" || kind === "detail") return "One-liners";
   if (kind === "drop" || kind === "dropdetail") return "Drop lines";
   if (kind === "tasting") return "Tasting notes";
-  if (kind === "member" || kind === "notmember" || kind === "sort") return "Steps of service";
+  if (kind === "member" || kind === "notmember") return "Steps of service";
   return "Other";
 }
 

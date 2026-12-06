@@ -294,6 +294,29 @@ const filet = pronFor("Filet Al Barolo");
 ok("Filet al Barolo still resolves to the dish entry", filet && filet.term === "Filet al Barolo",
   filet && filet.term);
 
+// --- 9. Batch 3 client resilience and polish ------------------------------
+ok("no sort questions are built", bankA.every((q) => q.kind !== "sort"));
+ok("the steps focus no longer lists sort", !FOCUS_KINDS.steps.includes("sort"),
+  FOCUS_KINDS.steps.join(","));
+
+const scenarioPrompts = new Set(bankA.filter((q) => q.kind === "scenario").map((q) => q.prompt));
+ok("scenario questions use varied stems", scenarioPrompts.size > 1, `${scenarioPrompts.size} stems`);
+
+const ui = fs.readFileSync(new URL("../public/mfg/index.html", import.meta.url), "utf8");
+ok("attempt queue is staff-keyed", ui.includes("mfg_attempt_queue_v1_"));
+ok("acknowledgment is staff-keyed", ui.includes("mfg_ack_v1_"));
+ok("exam drafts are staff-keyed", ui.includes("mfg_exam_draft_v1_"));
+ok("the queue flushes on reconnect", ui.includes('addEventListener("online", flushAttemptQueue)'));
+ok("the draft saves on page hide", ui.includes('addEventListener("pagehide", saveExamDraft)'));
+ok("speaker buttons are 44px on every pointer",
+  /\.speak-btn \{[^}]*min-width: 44px[^}]*min-height: 44px/.test(ui));
+ok("the score follows the active filter", ui.includes("quizPool().forEach") && ui.includes("inFilter"));
+ok("the offline receipt message is specific", ui.includes("offline — retry when connected"));
+ok("no Mods row is rendered", !ui.includes("<b>Mods:</b>"));
+
+const deckSync = fs.readFileSync(new URL("../scripts/mfg_deck_sync.py", import.meta.url), "utf8");
+ok("deck sync backs up the previous snapshot", deckSync.includes(".bak.txt") && deckSync.includes("backup"));
+
 console.log(`\n${bankA.length} questions across ${new Set(bankA.map((q) => q.section)).size} sections`);
 console.log(fail === 0 ? "ALL PASS" : `${fail} FAILED`);
 process.exit(fail === 0 ? 0 : 1);

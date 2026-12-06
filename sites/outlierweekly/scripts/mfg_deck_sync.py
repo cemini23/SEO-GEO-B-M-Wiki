@@ -79,8 +79,16 @@ def main() -> int:
             print(line[:220])
 
     if not check_only:
+        # Keep the previous copy: a bad pull must not destroy the baseline.
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = SNAPSHOT.with_name(f"{SNAPSHOT.stem}.{stamp}.bak.txt")
+        try:
+            backup.write_text(previous, encoding="utf-8")
+            print(f"\nPrevious snapshot backed up to {backup.name}")
+        except OSError as err:
+            print(f"\nCould not write the snapshot backup: {err}")
         SNAPSHOT.write_text(fresh, encoding="utf-8")
-        print(f"\nSnapshot updated: {SNAPSHOT.name}")
+        print(f"Snapshot updated: {SNAPSHOT.name}")
     else:
         print("\nSnapshot left unchanged (--check).")
 
