@@ -869,12 +869,14 @@
         out.push(s);
         return;
       }
-      if (s.length < 6 || s.length > 60) return;
+      if (s.length < 6 || s.length > 80) return;
       if (/[()]/.test(s)) return;
       if (/^(show|announce|say|offer|finish|slices?)\b/i.test(s)) return;
       // Connector-led fragments ("with stracciatella cheese…", "served with…")
       // are partial lines, not descriptions a guest would hear.
       if (/^(and|or|with|served|finished|topped|then|its|it|from|to|for|of)\b/i.test(s)) return;
+      // A single word is a label, not a description.
+      if (s.split(/\s+/).length < 2) return;
       out.push(s);
     });
     return out;
@@ -882,7 +884,11 @@
   function keySegment(text) {
     var parts = segments(text, "prose");
     if (!parts.length) return null;
-    return parts.slice().sort(function (a, b) { return b.length - a.length; })[0];
+    // Prefer a phrase with real content (four or more words) over a short
+    // opening clause such as "Our Tre Colore".
+    var full = parts.filter(function (part) { return part.split(/\s+/).length >= 4; });
+    var pool = full.length ? full : parts;
+    return pool.slice().sort(function (a, b) { return b.length - a.length; })[0];
   }
   // Two options that differ only by a trailing qualifier make a question unfair.
   function tooSimilar(a, b) {
@@ -988,6 +994,18 @@
       bySection[d.section].push(d);
     });
     var food = data.dishes.filter(function (d) { return !d.kind; });
+    // How many dishes share each mise item; a widely shared item makes a
+    // coin-flip question, so it is never used as the answer.
+    var serviceFreq = {};
+    data.dishes.forEach(function (item) {
+      var seen = {};
+      segments(item.service, "ingredient").forEach(function (part) {
+        var key = part.toLowerCase();
+        if (seen[key]) return;
+        seen[key] = true;
+        serviceFreq[key] = (serviceFreq[key] || 0) + 1;
+      });
+    });
     var wines = data.dishes.filter(function (d) { return /^Wine/.test(d.section); });
     var beerAndSpirits = data.dishes.filter(function (d) { return d.section === "Beer" || d.section === "Spirits"; });
 
@@ -1143,8 +1161,15 @@
         };
         var miseNear = misePeers.filter(miseUsable);
         var misePool = miseNear.length >= 3 ? miseNear : misePeers.concat(wideMise).filter(miseUsable);
+        var rarest = miseSegs.slice().sort(function (a, b) {
+          var diff = (serviceFreq[a.toLowerCase()] || 0) - (serviceFreq[b.toLowerCase()] || 0);
+          return diff !== 0 ? diff : rngMise() - 0.5;
+        })[0];
+        // Every item on this setup is shared by eight or more dishes; the
+        // question would test nothing.
+        if (rarest && (serviceFreq[rarest.toLowerCase()] || 0) >= 8) return;
         if (misePool.length >= 3) {
-          var miseCorrect = miseSegs[Math.floor(rngMise() * miseSegs.length)];
+          var miseCorrect = rarest;
           addQuestion(bank, {
             id: "mise:" + dish.name, kind: "mise", kicker: "Mise en place", section: dish.section,
             dishName: dish.name, prompt: "Which item is on the mise en place for " + dish.name + "?",

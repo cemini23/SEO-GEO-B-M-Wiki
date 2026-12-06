@@ -189,6 +189,25 @@ const miseQuestions = bankA.filter((q) => q.kind === "mise");
 ok("mise en place questions exist for service dishes", miseQuestions.length >= 30, String(miseQuestions.length));
 ok("every mise question names a dish", miseQuestions.every((q) => !!q.dishName && q.prompt.includes(q.dishName)));
 
+const serviceFreq = {};
+data.dishes.forEach((d) => {
+  const seen = new Set();
+  String(d.service || "").split(/[;,]/).map((x) => x.trim()).filter(Boolean).forEach((item) => {
+    const key = item.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    serviceFreq[key] = (serviceFreq[key] || 0) + 1;
+  });
+});
+const genericMise = miseQuestions.filter((q) => {
+  const item = String(q.correctText || "").split(". ").pop().trim().toLowerCase();
+  return (serviceFreq[item] || 0) >= 8;
+});
+ok("mise answers are distinctive to the dish", genericMise.length === 0,
+  genericMise.slice(0, 3).map((q) => `${q.dishName}: ${q.correctText}`).join(" ; "));
+ok("no coin-flip mise question for Caruso's Meatballs",
+  !miseQuestions.some((q) => q.dishName === "Caruso's Meatballs"));
+
 // 6c. Quiz quality guards: no unconfirmed measures in drink options, and a
 // masked drink prompt still names the drink family.
 const bevQuestions = bankA.filter((q) => q.section && BEV_SECTIONS.includes(q.section));
@@ -316,6 +335,15 @@ const fragmentAnswers = bankA.filter((q) => ["detail", "dropdetail"].includes(q.
   connectorStart.test(q.correctText));
 ok("no description answer starts mid-sentence", fragmentAnswers.length === 0,
   fragmentAnswers.slice(0, 3).map((q) => `${q.id}: ${q.correctText}`).join(" ; "));
+
+ok("no description option is a single word",
+  bankA.filter((q) => ["detail", "dropdetail"].includes(q.kind) &&
+    q.options.some((o) => o.split(/\s+/).length < 2)).length === 0);
+
+const chopped = data.dishes.find((d) => d.name === "Italian Chopped Salad");
+ok("the chopped salad one-liner has no allergen bleed",
+  !!chopped && chopped.oneLiner.endsWith("chickpeas.") && !/Mushrooms roasted/i.test(chopped.oneLiner),
+  chopped && chopped.oneLiner);
 
 // Source strings must not carry explainers or retired pour amounts.
 const explainerDishes = data.dishes.filter((d) => /what is |comes from|its name/i.test(d.ingredients || ""));
