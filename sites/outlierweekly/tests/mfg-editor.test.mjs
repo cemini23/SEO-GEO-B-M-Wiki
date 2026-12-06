@@ -1,7 +1,7 @@
 // Live menu editor tests: overrides merge, version bumps and validation.
 // Run: node tests/mfg-editor.test.mjs
 
-import worker, { getLiveMenuData } from "../src/index.js";
+import worker, { getLiveMenuData, mfgTodayEt } from "../src/index.js";
 import { MFG_CONFIG, MFG_DISHES } from "../src/mfg-data.js";
 import { MFG_BEV } from "../src/mfg-bev.js";
 
@@ -19,7 +19,9 @@ function makeDb() {
   const sortedLog = () => changelog.slice().sort((a, b) =>
     (b.created_at - a.created_at) || (b.id - a.id));
 
-  return {
+  const db = {
+    _overrides: overrides,
+    _changelog: changelog,
     prepare(sql) {
       const stmt = {
         args: [],
@@ -79,9 +81,11 @@ function makeDb() {
       return stmt;
     },
   };
+  return db;
 }
 
-const env = { ASSETS: assets, MFG_QUIZ_PASSWORD: QUIZ_SECRET, MFG_ADMIN_PASSWORD: ADMIN_SECRET, MFG_DB: makeDb() };
+const db = makeDb();
+const env = { ASSETS: assets, MFG_QUIZ_PASSWORD: QUIZ_SECRET, MFG_ADMIN_PASSWORD: ADMIN_SECRET, MFG_DB: db };
 const call = (path, init = {}, e = env) =>
   worker.fetch(new Request("https://outlierweekly.com" + path, init), e);
 
@@ -140,7 +144,7 @@ const caesar = menu.items.find((i) => i.itemKey === "dish:Caesar Salad");
 ok("baseline dish starts clean", caesar && caesar.isOverridden === false && caesar.isDeleted === false);
 
 const baselineCaesar = MFG_DISHES.find((d) => d.name === "Caesar Salad");
-const today = new Date().toISOString().slice(0, 10);
+const today = mfgTodayEt();
 // The bundled baseline may already carry a same-day suffix after a deck push.
 const baselineSuffix = MFG_CONFIG.updated.startsWith(`${today}.`)
   ? Number(MFG_CONFIG.updated.slice(today.length + 1))
@@ -154,6 +158,13 @@ const saveRes = await call("/mfg/api/admin/menu/save", jsonInit(adminCookie, {
 const saveBody = await saveRes.json();
 ok("baseline save returns ok", saveRes.status === 200 && saveBody.ok === true, JSON.stringify(saveBody));
 ok("baseline save mints a numbered version", saveBody.menuVersion === expectedVersion, saveBody.menuVersion);
+ok("version dates use the restaurant timezone",
+  saveBody.menuVersion.startsWith(`${mfgTodayEt()}.`), saveBody.menuVersion);
+ok("the override records the trainer's name",
+  db._overrides.get("dish:Caesar Salad").updated_by === "Dana Trainer",
+  db._overrides.get("dish:Caesar Salad").updated_by);
+ok("the changelog records the trainer's name",
+  db._changelog[0].updated_by === "Dana Trainer", db._changelog[0].updated_by);
 
 const data1 = await (await call("/mfg/data.json", { headers: { Cookie: staffCookie } })).json();
 const caesarLive = data1.dishes.find((d) => d.name === "Caesar Salad");

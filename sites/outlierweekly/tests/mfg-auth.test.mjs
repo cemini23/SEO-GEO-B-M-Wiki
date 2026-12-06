@@ -16,6 +16,7 @@ const assets = {
 
 // --- tiny D1 stub ----------------------------------------------------------
 function makeDb(staffRows, examRows = []) {
+  const rateRows = new Map();
   return {
     prepare(sql) {
       const stmt = {
@@ -28,6 +29,9 @@ function makeDb(staffRows, examRows = []) {
           if (/FROM staff\s+WHERE id/i.test(sql)) {
             return staffRows.find((r) => r.id === stmt.args[0]) || null;
           }
+          if (/FROM login_attempts\s+WHERE key/i.test(sql)) {
+            return rateRows.get(stmt.args[0]) || null;
+          }
           return null;
         },
         async run() {
@@ -39,13 +43,23 @@ function makeDb(staffRows, examRows = []) {
               created_at: created, last_seen_at: seen,
             });
           }
-          if (/^UPDATE staff SET role/i.test(sql)) {
+          if (/^UPDATE staff SET role[\s\S]*pin_hash/i.test(sql)) {
+            const row = staffRows.find((r) => r.id === stmt.args[4]);
+            if (row) { row.role = stmt.args[0]; row.employee_id = stmt.args[1]; row.last_seen_at = stmt.args[2]; row.pin_hash = stmt.args[3]; }
+          } else if (/^UPDATE staff SET role/i.test(sql)) {
             const row = staffRows.find((r) => r.id === stmt.args[3]);
             if (row) { row.role = stmt.args[0]; row.employee_id = stmt.args[1]; row.last_seen_at = stmt.args[2]; }
           }
           if (/^UPDATE staff SET acknowledged_version/i.test(sql)) {
             const row = staffRows.find((r) => r.id === stmt.args[3]);
             if (row) { row.acknowledged_version = stmt.args[0]; row.acknowledged_at = stmt.args[1]; }
+          }
+          if (/^INSERT INTO login_attempts/i.test(sql)) {
+            const [key, failures, first, lockedUntil, updated] = stmt.args;
+            rateRows.set(key, { key, failures, first_at: first, locked_until: lockedUntil, updated_at: updated });
+          }
+          if (/^DELETE FROM login_attempts/i.test(sql)) {
+            rateRows.delete(stmt.args[0]);
           }
           if (/^INSERT INTO exam_runs/i.test(sql)) {
             const [id, staffId, role, menuVersion, total, correct, aTotal, aCorrect, passed,
@@ -60,6 +74,7 @@ function makeDb(staffRows, examRows = []) {
           return { success: true };
         },
         async all() {
+          if (/FROM login_attempts/i.test(sql)) return { results: [...rateRows.values()] };
           if (/FROM exam_runs/i.test(sql)) {
             return { results: examRows.filter((r) => r.staff_id === stmt.args[0]).slice().reverse() };
           }
@@ -171,32 +186,95 @@ const v89Clean = mfgExamVerdict(26, 30, 5, 5);
 ok("below 90% fails even with clean allergens", v89Clean.passed === false);
 ok("90% boundary is exact integer math", mfgExamVerdict(9, 10, 1, 1).passed === true);
 
-// --- 6. Exam endpoint validation and persistence ---------------------------
-const examPayload = (over = {}) => JSON.stringify({
-  role: "runner", totalQuestions: 30, correctCount: 27, allergenTotal: 5, allergenCorrect: 5,
-  durationSec: 900, attestationName: "Ana Ruiz", breakdown: { Allergen: { correct: 5, total: 5 } },
-  ...over,
-});
+// --- 6. Signed exam tokens and server grading ------------------------------
 const examInit = (body) => ({
   method: "POST",
   headers: { Origin: "https://outlierweekly.com", Cookie: cookie, "Content-Type": "application/json" },
   body,
 });
-const noAttest = await call("/mfg/api/exam", examInit(examPayload({ attestationName: "  " })));
+const EXAM_QUESTIONS = [
+  { id: "q1", correctText: "Caesar Salad", kind: "contains", isAllergen: true },
+  { id: "q2", correctText: "Dairy", kind: "ingredient", isAllergen: false },
+  { id: "q3", correctText: "Explain the menu", kind: "member", isAllergen: false },
+];
+const startRes = await call("/mfg/api/exam/start", examInit(JSON.stringify({
+  role: "runner", minutes: 15, questions: EXAM_QUESTIONS,
+})));
+const startBody = await startRes.json();
+ok("exam start issues a signed token", startRes.status === 200 && typeof startBody.token === "string",
+  JSON.stringify(startBody).slice(0, 120));
+ok("exam token binds the menu version", startBody.bankVersion === CURRENT, startBody.bankVersion);
+
+const dupStart = await call("/mfg/api/exam/start", examInit(JSON.stringify({
+  role: "runner", minutes: 15, questions: [EXAM_QUESTIONS[0], EXAM_QUESTIONS[0]],
+})));
+ok("duplicate question ids are rejected", dupStart.status === 400, dupStart.status);
+
+const noAttest = await call("/mfg/api/exam", examInit(JSON.stringify({
+  token: startBody.token, answers: {}, attestationName: "  ",
+})));
 ok("exam without an attestation name is 400", noAttest.status === 400, noAttest.status);
-const failedExam = await call("/mfg/api/exam", examInit(examPayload({ correctCount: 19, totalQuestions: 20, allergenCorrect: 4 })));
-const failedBody = await failedExam.json();
-ok("server rejects a run that missed an allergen", failedBody.passed === false, JSON.stringify(failedBody));
-ok("failed run is still stored for audit", examRows.length === 1 && examRows[0].passed === 0);
-const passedExam = await call("/mfg/api/exam", examInit(examPayload()));
-const passedBody = await passedExam.json();
-ok("server certifies a clean 90% run", passedBody.passed === true && passedBody.overallPct === 90, JSON.stringify(passedBody));
-ok("exam row records the menu version", examRows[1].menu_version === CURRENT);
+
+const noToken = await call("/mfg/api/exam", examInit(JSON.stringify({
+  answers: {}, attestationName: "Ana Ruiz",
+})));
+ok("exam without a token is 400", noToken.status === 400, noToken.status);
+
+// All correct: server grades 100% and certifies.
+const passSubmit = await call("/mfg/api/exam", examInit(JSON.stringify({
+  token: startBody.token,
+  answers: { q1: "Caesar Salad", q2: "Dairy", q3: "Explain the menu" },
+  attestationName: "Ana Ruiz",
+  durationSec: 600,
+  correctCount: 999, totalQuestions: 999, allergenCorrect: 999,
+})));
+const passBody = await passSubmit.json();
+ok("server grades all-correct answers as 100%", passBody.correctCount === 3 && passBody.overallPct === 100,
+  JSON.stringify(passBody));
+ok("client-supplied totals are ignored", passBody.totalQuestions === 3, passBody.totalQuestions);
+ok("server marks the receipt as graded", passBody.serverGraded === true);
+ok("all-correct run certifies", passBody.passed === true);
+ok("exam row records the token menu version", examRows[0].menu_version === CURRENT);
+
+// One wrong answer with a forged passing score still fails.
+const failStart = await call("/mfg/api/exam/start", examInit(JSON.stringify({
+  role: "runner", minutes: 15, questions: EXAM_QUESTIONS,
+})));
+const failBodyJson = await failStart.json();
+const failSubmit = await call("/mfg/api/exam", examInit(JSON.stringify({
+  token: failBodyJson.token,
+  answers: { q1: "Gluten", q2: "Dairy", q3: "Explain the menu" },
+  attestationName: "Ana Ruiz",
+  correctCount: 3, allergenCorrect: 1,
+})));
+const failBody = await failSubmit.json();
+ok("a wrong allergen answer fails despite a forged score", failBody.passed === false &&
+  failBody.correctCount === 2 && failBody.allergenPct === 0, JSON.stringify(failBody));
+ok("failed run is still stored for audit", examRows[1].passed === 0);
+
+// An expired token is refused.
+const pastPayload = Buffer.from(JSON.stringify({
+  runId: "expired", bankVersion: CURRENT, role: "runner",
+  issuedAt: 1, expiresAt: 2, questions: EXAM_QUESTIONS,
+})).toString("base64url");
+const expiredSig = await hmacHex(SECRET, `exam-token-v1:${pastPayload}`);
+const expired = await call("/mfg/api/exam", examInit(JSON.stringify({
+  token: `${pastPayload}.${expiredSig}`,
+  answers: {}, attestationName: "Ana Ruiz",
+})));
+ok("an expired exam token is rejected", expired.status === 400, expired.status);
+
+// A token signed with another key is refused.
+const forgedToken = `${pastPayload}.${"0".repeat(64)}`;
+const forged = await call("/mfg/api/exam", examInit(JSON.stringify({
+  token: forgedToken, answers: {}, attestationName: "Ana Ruiz",
+})));
+ok("a tampered exam token is rejected", forged.status === 400, forged.status);
 
 const mine = await call("/mfg/api/my-exams", { headers: { Cookie: cookie } });
 const mineBody = await mine.json();
 ok("my-exams returns both runs newest first", mineBody.exams.length === 2 &&
-  mineBody.exams[0].id === passedBody.id, mineBody.exams.length);
+  mineBody.exams[0].id === failBody.id && mineBody.exams[1].id === passBody.id, mineBody.exams.length);
 const otherStaff = await call("/mfg/api/my-exams", { headers: { Cookie: "mfg_session=bogus" } });
 ok("my-exams needs a valid session", otherStaff.status === 401);
 
@@ -219,15 +297,103 @@ const localCookie = ((localLogin.headers.get("Set-Cookie") || "").split(";")[0])
 ok("login works without D1 and issues a lib-local id", localLogin.status === 303 && localCookie.includes("local-"), localCookie);
 const localMe = await call("/mfg/me", { headers: { Cookie: localCookie } }, noDb);
 ok("me works without D1", localMe.status === 200, localMe.status);
+const localStart = await call("/mfg/api/exam/start", {
+  method: "POST",
+  headers: { Origin: "https://outlierweekly.com", Cookie: localCookie, "Content-Type": "application/json" },
+  body: JSON.stringify({ role: "runner", minutes: 15, questions: EXAM_QUESTIONS }),
+}, noDb);
+const localStartBody = await localStart.json();
 const localExam = await call("/mfg/api/exam", {
   method: "POST",
   headers: { Origin: "https://outlierweekly.com", Cookie: localCookie, "Content-Type": "application/json" },
-  body: examPayload(),
+  body: JSON.stringify({
+    token: localStartBody.token,
+    answers: { q1: "Caesar Salad", q2: "Dairy", q3: "Explain the menu" },
+    attestationName: "Ana Ruiz",
+  }),
 }, noDb);
 const localExamBody = await localExam.json();
 ok("exam runs without D1 and marks the receipt unpersisted", localExam.status === 200 && localExamBody.persisted === false);
 const localMine = await call("/mfg/api/my-exams", { headers: { Cookie: localCookie } }, noDb);
 ok("my-exams returns an empty list without D1", (await localMine.json()).exams.length === 0);
+
+// --- 9. PIN secret rotation with transparent re-hash -----------------------
+const rotateRows = [{
+  id: "staff-rot", name: "Rosa Lee", name_norm: "rosa lee", employee_id: "", pin_hash: await pinHashFor("rosa lee", "7315"),
+  role: "host", acknowledged_version: "", acknowledged_at: null, verified_by: "", verified_at: null,
+  created_at: 1, last_seen_at: 1,
+}];
+const rotateEnv = {
+  ASSETS: assets, MFG_QUIZ_PASSWORD: SECRET, MFG_PIN_SECRET: "fresh-pin-key",
+  MFG_DB: makeDb(rotateRows),
+};
+const rotateLogin = await call("/mfg/login", {
+  method: "POST",
+  headers: { Origin: "https://outlierweekly.com" },
+  body: new URLSearchParams({ password: SECRET, name: "Rosa Lee", pin: "7315", role: "host" }),
+}, rotateEnv);
+ok("a legacy PIN still logs in after the PIN secret changes", rotateLogin.status === 303 &&
+  (rotateLogin.headers.get("Location") || "") === "/mfg", rotateLogin.status);
+const expectedNewHash = await hmacHex("fresh-pin-key", "pin:rosa lee:7315");
+ok("the legacy hash is upgraded to the new PIN secret",
+  rotateRows[0].pin_hash === expectedNewHash, rotateRows[0].pin_hash && rotateRows[0].pin_hash.slice(0, 12));
+const rotateAgain = await call("/mfg/login", {
+  method: "POST",
+  headers: { Origin: "https://outlierweekly.com" },
+  body: new URLSearchParams({ password: SECRET, name: "Rosa Lee", pin: "7315", role: "host" }),
+}, rotateEnv);
+ok("the re-hashed PIN logs in a second time", rotateAgain.status === 303);
+const rotateWrong = await call("/mfg/login", {
+  method: "POST",
+  headers: { Origin: "https://outlierweekly.com" },
+  body: new URLSearchParams({ password: SECRET, name: "Rosa Lee", pin: "0000", role: "host" }),
+}, rotateEnv);
+ok("a wrong PIN still fails after rotation", rotateWrong.status === 303 &&
+  rotateWrong.headers.get("Location") === "/mfg?error=pin", rotateWrong.headers.get("Location"));
+
+// --- 10. Rate limiting ------------------------------------------------------
+const rateIp = { "CF-Connecting-IP": "203.0.113.9" };
+const rateLogin = (pin, name = "Ana Ruiz") => call("/mfg/login", {
+  method: "POST",
+  headers: { Origin: "https://outlierweekly.com", ...rateIp },
+  body: new URLSearchParams({ password: SECRET, name, pin, role: "runner" }),
+});
+for (let i = 0; i < 5; i += 1) await rateLogin("0000");
+const lockedAttempt = await rateLogin("4821");
+ok("the sixth PIN attempt is 429", lockedAttempt.status === 429, lockedAttempt.status);
+const retryAfter = Number(lockedAttempt.headers.get("Retry-After") || 0);
+ok("the 429 carries Retry-After", retryAfter > 0, retryAfter);
+const lockedBody = await lockedAttempt.text();
+ok("the lockout page asks the user to wait", /Too many attempts/i.test(lockedBody));
+
+// A different name from the same IP is not locked by another person's failures.
+const otherName = await rateLogin("7315", "Rosa Lee");
+ok("rate limits are per name", otherName.status === 303, otherName.status);
+
+// Trainer login is limited separately.
+const trainerRateEnv = { ...env, MFG_ADMIN_PASSWORD: "trainer-password" };
+const trainerTry = (pw, ip) => call("/mfg/admin/login", {
+  method: "POST",
+  headers: { Origin: "https://outlierweekly.com", "CF-Connecting-IP": ip },
+  body: new URLSearchParams({ password: pw, verifier_name: "Dana Trainer" }),
+}, trainerRateEnv);
+for (let i = 0; i < 5; i += 1) await trainerTry("nope", "198.51.100.7");
+const trainerLocked = await trainerTry("trainer-password", "198.51.100.7");
+ok("the sixth trainer attempt is 429", trainerLocked.status === 429, trainerLocked.status);
+
+// A success clears the counter for that key.
+const resetIp = { "CF-Connecting-IP": "192.0.2.44" };
+const resetTry = (pin) => call("/mfg/login", {
+  method: "POST",
+  headers: { Origin: "https://outlierweekly.com", ...resetIp },
+  body: new URLSearchParams({ password: SECRET, name: "Ana Ruiz", pin, role: "runner" }),
+});
+for (let i = 0; i < 4; i += 1) await resetTry("0000");
+await resetTry("4821");
+for (let i = 0; i < 4; i += 1) await resetTry("0000");
+const afterReset = await resetTry("4821");
+ok("a success resets the failure counter", afterReset.status === 303 &&
+  (afterReset.headers.get("Location") || "") === "/mfg", afterReset.status);
 
 console.log(fail === 0 ? "\nALL PASS" : `\n${fail} FAILED`);
 process.exit(fail === 0 ? 0 : 1);

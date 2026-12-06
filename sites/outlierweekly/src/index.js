@@ -95,10 +95,15 @@ function isUnlistedPath(pathname) {
 const MFG_PREFIX = "/mfg";
 const MFG_COOKIE = "mfg_session";
 const MFG_SESSION_INPUT = "mfg-session-v2";
+const MFG_SESSION_INPUT_V3 = "mfg-session-v3";
 const MFG_MAX_AGE = 43200;
 const MFG_COOKIE_ATTRS = "HttpOnly; Secure; SameSite=Lax; Path=/mfg";
 const MFG_TEXT_ENCODER = new TextEncoder();
 const MFG_ROLES = ["captain", "runner", "bartender", "host"];
+const MFG_RATE_WINDOW = 900;
+const MFG_RATE_MAX = 5;
+const MFG_RATE_LOCK = 900;
+const MFG_EXAM_TOKEN_INPUT = "exam-token-v1";
 
 function isMfgPath(pathname) {
   const p = normalizePath(pathname);
@@ -132,6 +137,32 @@ function mfgPinHash(secret, nameNorm, pin) {
   return mfgHmac(secret, `pin:${nameNorm}:${pin}`);
 }
 
+// PIN hashes use their own key so rotating the team password does not lock
+// the floor out. Until MFG_PIN_SECRET is set, the team password is the key.
+function mfgPinSecret(env) {
+  const dedicated = env && env.MFG_PIN_SECRET;
+  if (typeof dedicated === "string" && dedicated.length > 0) return dedicated;
+  return mfgSecret(env);
+}
+
+function mfgB64(text) {
+  const bytes = MFG_TEXT_ENCODER.encode(String(text || ""));
+  let bin = "";
+  bytes.forEach((byte) => { bin += String.fromCharCode(byte); });
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function mfgUnb64(text) {
+  try {
+    const b64 = String(text || "").replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(b64);
+    const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return "";
+  }
+}
+
 // Session payload: staffId.role.isAdmin.expiresAt, signed as a whole.
 // Signing the payload means a copied cookie stops working at expiry, and
 // neither the role nor the id can be edited without breaking the signature.
@@ -145,15 +176,33 @@ async function mfgSessionValue(secret, staffId, role, isAdmin, expiresAt) {
   return `${payload}.${signature}`;
 }
 
+// Admin sessions carry the trainer's name so menu edits can be attributed.
+// Staff sessions keep the five-part form.
+async function mfgSessionValueV3(secret, staffId, role, isAdmin, expiresAt, name) {
+  const payload = `${mfgSessionPayload(staffId, role, isAdmin, expiresAt)}.${mfgB64(name)}`;
+  const signature = await mfgHmac(secret, `${MFG_SESSION_INPUT_V3}:${payload}`);
+  return `${payload}.${signature}`;
+}
+
 function mfgParseSession(value) {
   const parts = String(value || "").split(".");
-  if (parts.length !== 5) return null;
-  const [staffId, role, isAdmin, expiresAt, signature] = parts;
-  if (!staffId || !role || !signature) return null;
-  if (isAdmin !== "0" && isAdmin !== "1") return null;
-  const exp = Number(expiresAt);
-  if (!Number.isFinite(exp) || exp <= 0) return null;
-  return { staffId, role, isAdmin, expiresAt: exp, signature };
+  if (parts.length === 5) {
+    const [staffId, role, isAdmin, expiresAt, signature] = parts;
+    if (!staffId || !role || !signature) return null;
+    if (isAdmin !== "0" && isAdmin !== "1") return null;
+    const exp = Number(expiresAt);
+    if (!Number.isFinite(exp) || exp <= 0) return null;
+    return { version: 2, staffId, role, isAdmin, expiresAt: exp, signature, name: "" };
+  }
+  if (parts.length === 6) {
+    const [staffId, role, isAdmin, expiresAt, nameB64, signature] = parts;
+    if (!staffId || !role || !signature) return null;
+    if (isAdmin !== "0" && isAdmin !== "1") return null;
+    const exp = Number(expiresAt);
+    if (!Number.isFinite(exp) || exp <= 0) return null;
+    return { version: 3, staffId, role, isAdmin, expiresAt: exp, signature, name: mfgUnb64(nameB64) };
+  }
+  return null;
 }
 
 function parseCookies(request) {
@@ -191,20 +240,34 @@ async function mfgReadSession(request, env) {
   const parsed = mfgParseSession(parseCookies(request)[MFG_COOKIE]);
   if (!parsed) return null;
   if (parsed.expiresAt * 1000 <= Date.now()) return null;
-  const expected = await mfgHmac(
-    secret,
-    `${MFG_SESSION_INPUT}:${mfgSessionPayload(parsed.staffId, parsed.role, parsed.isAdmin, parsed.expiresAt)}`
-  );
+  const expected = parsed.version === 3
+    ? await mfgHmac(
+      secret,
+      `${MFG_SESSION_INPUT_V3}:${mfgSessionPayload(parsed.staffId, parsed.role, parsed.isAdmin, parsed.expiresAt)}.${mfgB64(parsed.name)}`
+    )
+    : await mfgHmac(
+      secret,
+      `${MFG_SESSION_INPUT}:${mfgSessionPayload(parsed.staffId, parsed.role, parsed.isAdmin, parsed.expiresAt)}`
+    );
   if (!mfgSafeEqual(parsed.signature, expected)) return null;
-  return { staffId: parsed.staffId, role: parsed.role, isAdmin: parsed.isAdmin, expiresAt: parsed.expiresAt };
+  return {
+    staffId: parsed.staffId,
+    role: parsed.role,
+    isAdmin: parsed.isAdmin,
+    expiresAt: parsed.expiresAt,
+    name: parsed.name || "",
+  };
 }
 
 async function mfgIsAuthed(request, env) {
   return (await mfgReadSession(request, env)) !== null;
 }
 
-async function mfgSessionCookieValue(secret, staffId, role, isAdmin) {
+async function mfgSessionCookieValue(secret, staffId, role, isAdmin, name) {
   const expiresAt = Math.floor(Date.now() / 1000) + MFG_MAX_AGE;
+  if (typeof name === "string") {
+    return mfgSessionValueV3(secret, staffId, role, isAdmin, expiresAt, name);
+  }
   return mfgSessionValue(secret, staffId, role, isAdmin, expiresAt);
 }
 
@@ -292,6 +355,132 @@ function mfgClampInt(value, min, max) {
   const n = Math.floor(Number(value));
   if (!Number.isFinite(n)) return min;
   return Math.min(max, Math.max(min, n));
+}
+
+// ---------------------------------------------------------------------------
+// Login rate limiting. Five failures per (route, ip, name) inside fifteen
+// minutes lock that key for fifteen minutes. Successful logins reset it.
+// Without a D1 binding the limiter steps aside so local mode still works.
+// ---------------------------------------------------------------------------
+
+function mfgClientIp(request) {
+  const direct = request.headers.get("CF-Connecting-IP");
+  if (direct) return direct.trim().slice(0, 60);
+  const forwarded = (request.headers.get("X-Forwarded-For") || "").split(",")[0].trim();
+  return forwarded.slice(0, 60) || "unknown";
+}
+
+function mfgRateKey(route, request, nameNorm) {
+  return `${route}|${mfgClientIp(request)}|${nameNorm || "-"}`.slice(0, 200);
+}
+
+async function mfgRateLockRemaining(env, key, now) {
+  const row = await mfgDbFirst(env, "SELECT * FROM login_attempts WHERE key = ?1", [key]);
+  const until = row ? Number(row.locked_until) || 0 : 0;
+  return until > now ? until - now : 0;
+}
+
+async function mfgRateFail(env, key, now) {
+  const db = mfgDb(env);
+  if (!db) return 0;
+  const row = await mfgDbFirst(env, "SELECT * FROM login_attempts WHERE key = ?1", [key]);
+  let failures = 1;
+  let firstAt = now;
+  if (row) {
+    const previousFirst = Number(row.first_at) || now;
+    if (now - previousFirst > MFG_RATE_WINDOW) {
+      failures = 1;
+      firstAt = now;
+    } else {
+      failures = (Number(row.failures) || 0) + 1;
+      firstAt = previousFirst;
+    }
+  }
+  const lockedUntil = failures >= MFG_RATE_MAX ? now + MFG_RATE_LOCK : 0;
+  await mfgDbRun(
+    env,
+    "INSERT INTO login_attempts (key, failures, first_at, locked_until, updated_at) " +
+      "VALUES (?1, ?2, ?3, ?4, ?5) " +
+      "ON CONFLICT(key) DO UPDATE SET failures = ?2, first_at = ?3, locked_until = ?4, updated_at = ?5",
+    [key, failures, firstAt, lockedUntil, now]
+  );
+  return lockedUntil ? MFG_RATE_LOCK : 0;
+}
+
+async function mfgRateReset(env, key) {
+  await mfgDbRun(env, "DELETE FROM login_attempts WHERE key = ?1", [key]);
+}
+
+function mfgTooManyPage(retryAfter) {
+  const minutes = Math.max(1, Math.ceil(retryAfter / 60));
+  return new Response(
+    `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">` +
+      `<meta name="robots" content="noindex, nofollow, noarchive">` +
+      `<meta name="referrer" content="same-origin"><title>Too many attempts</title></head>` +
+      `<body style="font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:24px;">` +
+      `<h1 style="color:#eab308;">Too many attempts</h1>` +
+      `<p>Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.</p></body></html>`,
+    {
+      status: 429,
+      headers: mfgNoStoreHeaders({
+        "Content-Type": "text/html; charset=utf-8",
+        "Retry-After": String(retryAfter),
+      }),
+    }
+  );
+}
+
+// Version dates use the restaurant timezone, so an evening publish is dated
+// the day the team sees it, not the next UTC day.
+export function mfgTodayEt() {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Signed exam tokens. The client supplies the chosen questions and the server
+// signs the answer key; grading then happens here, so a forged score field is
+// ignored.
+// ---------------------------------------------------------------------------
+
+async function mfgExamSign(secret, payloadB64) {
+  return mfgHmac(secret, `${MFG_EXAM_TOKEN_INPUT}:${payloadB64}`);
+}
+
+async function mfgIssueExamToken(secret, payload) {
+  const encoded = mfgB64(JSON.stringify(payload));
+  return `${encoded}.${await mfgExamSign(secret, encoded)}`;
+}
+
+export async function mfgVerifyExamToken(secret, token) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 2) return null;
+  const expected = await mfgExamSign(secret, parts[0]);
+  if (!mfgSafeEqual(parts[1], expected)) return null;
+  let payload = null;
+  try {
+    payload = JSON.parse(mfgUnb64(parts[0]));
+  } catch {
+    return null;
+  }
+  if (!payload || !Array.isArray(payload.questions) || !payload.questions.length) return null;
+  if (Number(payload.expiresAt) <= Math.floor(Date.now() / 1000)) return null;
+  return payload;
+}
+
+export function mfgKindGroup(kind) {
+  if (kind === "contains" || kind === "notcontains") return "Allergen checks";
+  if (kind === "scenario") return "Allergy scenarios";
+  if (kind === "ingredient" || kind === "notingredient") return "Ingredients";
+  if (kind === "mise") return "Mise en place";
+  if (kind === "one" || kind === "detail") return "One-liners";
+  if (kind === "drop" || kind === "dropdetail") return "Drop lines";
+  if (kind === "tasting") return "Tasting notes";
+  if (kind === "member" || kind === "notmember" || kind === "sort") return "Steps of service";
+  return "Other";
 }
 
 // ---------------------------------------------------------------------------
@@ -734,7 +923,7 @@ export async function getLiveMenuData(env) {
 }
 
 async function mfgNextMenuVersion(env) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = mfgTodayEt();
   const row = await mfgDbFirst(
     env,
     "SELECT version FROM menu_changelog WHERE version LIKE ?1 ORDER BY id DESC LIMIT 1",
@@ -1075,27 +1264,55 @@ async function handleMfg(request, env) {
 
     const secret = mfgSecret(env);
     if (!secret) return fail("1");
-    if (!mfgSafeEqual(password, secret)) return fail("1");
+
+    const now = Math.floor(Date.now() / 1000);
+    const rateKey = mfgRateKey("pin", request, nameNorm);
+    const lockRemaining = await mfgRateLockRemaining(env, rateKey, now);
+    if (lockRemaining > 0) return mfgTooManyPage(lockRemaining);
+
+    const loginFail = async (code) => {
+      await mfgRateFail(env, rateKey, now);
+      return fail(code);
+    };
+
+    if (!mfgSafeEqual(password, secret)) return loginFail("1");
     if (!nameNorm || nameNorm.length > 80) return fail("fields");
     if (!/^\d{4}$/.test(pin)) return fail("fields");
     if (!role) return fail("role");
 
-    const now = Math.floor(Date.now() / 1000);
-    const pinHash = await mfgPinHash(secret, nameNorm, pin);
+    const pinSecret = mfgPinSecret(env);
+    const pinHash = await mfgPinHash(pinSecret, nameNorm, pin);
+    const legacyHash = pinSecret === secret ? "" : await mfgPinHash(secret, nameNorm, pin);
     let staffId = "";
 
     const existing = await mfgStaffByName(env, nameNorm);
     if (existing) {
       const stored = typeof existing.pin_hash === "string" ? existing.pin_hash : "";
-      if (!stored || !mfgSafeEqual(pinHash, stored)) return fail("pin");
+      let verified = !!stored && mfgSafeEqual(pinHash, stored);
+      let needsRehash = false;
+      // Rows written before MFG_PIN_SECRET existed still verify against the
+      // team password. Migrate them on the first successful login.
+      if (!verified && stored && legacyHash && mfgSafeEqual(legacyHash, stored)) {
+        verified = true;
+        needsRehash = pinSecret !== secret;
+      }
+      if (!verified) return loginFail("pin");
       staffId = String(existing.id || "");
       if (!staffId) return fail("1");
       const nextEmployee = employeeId || String(existing.employee_id || "");
-      await mfgDbRun(
-        env,
-        "UPDATE staff SET role = ?1, employee_id = ?2, last_seen_at = ?3 WHERE id = ?4",
-        [role, nextEmployee, now, staffId]
-      );
+      if (needsRehash) {
+        await mfgDbRun(
+          env,
+          "UPDATE staff SET role = ?1, employee_id = ?2, last_seen_at = ?3, pin_hash = ?4 WHERE id = ?5",
+          [role, nextEmployee, now, pinHash, staffId]
+        );
+      } else {
+        await mfgDbRun(
+          env,
+          "UPDATE staff SET role = ?1, employee_id = ?2, last_seen_at = ?3 WHERE id = ?4",
+          [role, nextEmployee, now, staffId]
+        );
+      }
     } else if (mfgDb(env)) {
       staffId = crypto.randomUUID();
       const inserted = await mfgDbRun(
@@ -1113,6 +1330,7 @@ async function handleMfg(request, env) {
         .map((byte) => byte.toString(16).padStart(2, "0")).join("");
     }
 
+    await mfgRateReset(env, rateKey);
     const session = await mfgSessionCookieValue(secret, staffId, role, "0");
     return new Response(null, {
       status: 303,
@@ -1152,14 +1370,25 @@ async function handleMfg(request, env) {
     // key so one verifier checks staff and trainer cookies alike.
     const sessionSecret = mfgSecret(env);
     if (!secret || !sessionSecret) return fail("1");
-    if (!mfgSafeEqual(password, secret)) return fail("1");
+
+    const now = Math.floor(Date.now() / 1000);
+    const trainerNorm = mfgNameNorm(verifierName);
+    const rateKey = mfgRateKey("trainer", request, trainerNorm);
+    const lockRemaining = await mfgRateLockRemaining(env, rateKey, now);
+    if (lockRemaining > 0) return mfgTooManyPage(lockRemaining);
+
+    if (!mfgSafeEqual(password, secret)) {
+      await mfgRateFail(env, rateKey, now);
+      return fail("1");
+    }
     const digest = await crypto.subtle.digest(
       "SHA-256",
-      MFG_TEXT_ENCODER.encode(`trainer:${mfgNameNorm(verifierName) || "trainer"}`)
+      MFG_TEXT_ENCODER.encode(`trainer:${trainerNorm || "trainer"}`)
     );
     const trainerId = "trainer-" + Array.from(new Uint8Array(digest)).slice(0, 8)
       .map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    const session = await mfgSessionCookieValue(sessionSecret, trainerId, "trainer", "1");
+    await mfgRateReset(env, rateKey);
+    const session = await mfgSessionCookieValue(sessionSecret, trainerId, "trainer", "1", verifierName || "Trainer");
     return new Response(null, {
       status: 303,
       headers: mfgNoStoreHeaders({
@@ -1193,6 +1422,7 @@ async function handleMfg(request, env) {
   if (adminApiPath) {
     const session = await mfgReadSession(request, env);
     if (!session || session.isAdmin !== "1") return mfgJson(401, { error: "locked" });
+    const editorName = session.name || "Trainer";
 
     if (adminApiPath === "summary" && method === "GET") {
       return mfgJson(200, await mfgAdminSummary(env));
@@ -1268,7 +1498,7 @@ async function handleMfg(request, env) {
         "INSERT INTO menu_overrides (item_key, item_type, action, payload_json, updated_by, updated_at) " +
           "VALUES (?1, ?2, 'upsert', ?3, ?4, ?5) " +
           "ON CONFLICT(item_key) DO UPDATE SET item_type = ?2, action = 'upsert', payload_json = ?3, updated_by = ?4, updated_at = ?5",
-        [itemKey, itemType, JSON.stringify(check.item), "Trainer", now]
+        [itemKey, itemType, JSON.stringify(check.item), editorName, now]
       );
       if (!saved) return mfgJson(500, { error: "could not save the override" });
       const requireReack = body.requireReack !== false;
@@ -1278,7 +1508,7 @@ async function handleMfg(request, env) {
       await mfgDbRun(
         env,
         "INSERT INTO menu_changelog (version, summary, item_name, require_reack, updated_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        [menuVersion, summary, check.item.name, requireReack ? 1 : 0, "Trainer", now]
+        [menuVersion, summary, check.item.name, requireReack ? 1 : 0, editorName, now]
       );
       return mfgJson(200, { ok: true, itemKey, menuVersion, requireReack });
     }
@@ -1307,7 +1537,7 @@ async function handleMfg(request, env) {
           "INSERT INTO menu_overrides (item_key, item_type, action, payload_json, updated_by, updated_at) " +
             "VALUES (?1, ?2, 'delete', NULL, ?3, ?4) " +
             "ON CONFLICT(item_key) DO UPDATE SET item_type = ?2, action = 'delete', payload_json = NULL, updated_by = ?3, updated_at = ?4",
-          [itemKey, itemType, "Trainer", now]
+          [itemKey, itemType, editorName, now]
         );
         summary = mfgMenuText(body && body.changeSummary, 300) || `Hid ${baseName} (86)`;
       }
@@ -1316,7 +1546,7 @@ async function handleMfg(request, env) {
       await mfgDbRun(
         env,
         "INSERT INTO menu_changelog (version, summary, item_name, require_reack, updated_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        [menuVersion, summary, isCustom ? summary.replace(/^Deleted /, "") : baseName, requireReack ? 1 : 0, "Trainer", now]
+        [menuVersion, summary, isCustom ? summary.replace(/^Deleted /, "") : baseName, requireReack ? 1 : 0, editorName, now]
       );
       return mfgJson(200, { ok: true, itemKey, menuVersion, requireReack });
     }
@@ -1336,7 +1566,7 @@ async function handleMfg(request, env) {
       await mfgDbRun(
         env,
         "INSERT INTO menu_changelog (version, summary, item_name, require_reack, updated_by, created_at) VALUES (?1, ?2, ?3, 0, ?4, ?5)",
-        [menuVersion, `Reverted ${name} to deck baseline`, name, "Trainer", now]
+        [menuVersion, `Reverted ${name} to deck baseline`, name, editorName, now]
       );
       return mfgJson(200, { ok: true, itemKey, menuVersion });
     }
@@ -1411,22 +1641,80 @@ async function handleMfg(request, env) {
       return mfgJson(200, { ok: true, logged });
     }
 
+    if (apiPath === "exam/start" && method === "POST") {
+      const secret = mfgSecret(env);
+      if (!secret) return mfgJson(500, { error: "session secret not set" });
+      const body = await mfgJsonBody(request);
+      const role = MFG_ROLES.includes(body.role) ? body.role : session.role;
+      const minutes = mfgClampInt(body.minutes, 5, 60);
+      const incoming = body && Array.isArray(body.questions) ? body.questions : [];
+      if (!incoming.length || incoming.length > 100) return mfgJson(400, { error: "bad_questions" });
+      const ids = new Set();
+      const questions = [];
+      for (const raw of incoming) {
+        if (!raw || typeof raw !== "object") return mfgJson(400, { error: "bad_questions" });
+        const id = typeof raw.id === "string" ? raw.id.slice(0, 160) : "";
+        const correctText = typeof raw.correctText === "string" ? raw.correctText.slice(0, 240) : "";
+        const kind = typeof raw.kind === "string" ? raw.kind.slice(0, 40) : "unknown";
+        if (!id || !correctText || ids.has(id)) return mfgJson(400, { error: "bad_questions" });
+        ids.add(id);
+        questions.push({ id, correctText, kind, isAllergen: raw.isAllergen === true });
+      }
+      const now = Math.floor(Date.now() / 1000);
+      const payload = {
+        runId: crypto.randomUUID(),
+        bankVersion: await getCurrentMenuVersion(env),
+        role,
+        issuedAt: now,
+        expiresAt: now + minutes * 60 + 120,
+        questions,
+      };
+      const token = await mfgIssueExamToken(secret, payload);
+      return mfgJson(200, {
+        token,
+        runId: payload.runId,
+        bankVersion: payload.bankVersion,
+        expiresAt: payload.expiresAt,
+        questionCount: questions.length,
+      });
+    }
+
     if (apiPath === "exam" && method === "POST") {
+      const secret = mfgSecret(env);
+      if (!secret) return mfgJson(500, { error: "session secret not set" });
       const body = await mfgJsonBody(request);
       const attestationName = body && typeof body.attestationName === "string"
         ? body.attestationName.trim().slice(0, 120)
         : "";
       if (!attestationName) return mfgJson(400, { error: "attestation" });
-      const total = mfgClampInt(body.totalQuestions, 0, 200);
-      if (!total) return mfgJson(400, { error: "bad_request" });
-      const correct = mfgClampInt(body.correctCount, 0, total);
-      const allergenTotal = mfgClampInt(body.allergenTotal, 0, total);
-      const allergenCorrect = mfgClampInt(body.allergenCorrect, 0, allergenTotal);
+      const payload = await mfgVerifyExamToken(secret, body && body.token);
+      if (!payload) return mfgJson(400, { error: "invalid exam token" });
+      if (String(payload.staffId || "") && payload.staffId !== session.staffId) {
+        return mfgJson(403, { error: "exam token belongs to another staff member" });
+      }
+      const answers = body && body.answers && typeof body.answers === "object" ? body.answers : {};
+      let correct = 0;
+      let allergenTotal = 0;
+      let allergenCorrect = 0;
+      const groups = {};
+      payload.questions.forEach((question) => {
+        const chosen = typeof answers[question.id] === "string" ? answers[question.id] : "";
+        const right = chosen === question.correctText;
+        if (right) correct += 1;
+        if (question.isAllergen) {
+          allergenTotal += 1;
+          if (right) allergenCorrect += 1;
+        }
+        const group = mfgKindGroup(question.kind);
+        if (!groups[group]) groups[group] = { correct: 0, total: 0 };
+        groups[group].total += 1;
+        if (right) groups[group].correct += 1;
+      });
+      const total = payload.questions.length;
       const durationSec = mfgClampInt(body.durationSec, 0, 4 * 3600);
-      const role = MFG_ROLES.includes(body.role) ? body.role : session.role;
-      const version = await getCurrentMenuVersion(env);
+      const role = MFG_ROLES.includes(payload.role) ? payload.role : session.role;
+      const version = String(payload.bankVersion || "") || await getCurrentMenuVersion(env);
       const verdict = mfgExamVerdict(correct, total, allergenCorrect, allergenTotal);
-      const breakdown = body.breakdown && typeof body.breakdown === "object" ? body.breakdown : {};
       const now = Math.floor(Date.now() / 1000);
       const id = crypto.randomUUID();
       const saved = await mfgDbRun(
@@ -1446,7 +1734,7 @@ async function handleMfg(request, env) {
           durationSec,
           attestationName,
           now,
-          JSON.stringify(breakdown).slice(0, 20000),
+          JSON.stringify(groups).slice(0, 20000),
           now,
         ]
       );
@@ -1465,7 +1753,8 @@ async function handleMfg(request, env) {
         durationSec,
         attestationName,
         attestedAt: now,
-        breakdown,
+        breakdown: groups,
+        serverGraded: true,
         persisted: saved,
       });
     }

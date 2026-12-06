@@ -1662,40 +1662,67 @@
       return;
     }
     var questions = pickExamQuestions(pool, Math.min(spec.size, pool.length));
-    exam = {
-      role: roleKey,
-      size: questions.length,
-      minutes: spec.minutes,
-      questions: questions,
-      answers: {},
-      index: 0,
-      startedAt: Date.now(),
-      deadline: Date.now() + spec.minutes * 60 * 1000,
-      submitted: false,
-      locked: false
-    };
-    // The signature must be typed by the person sitting the exam, so never prefill it.
-    $("exam-attest-check").checked = false;
-    $("exam-attest-name").value = "";
-    $("exam-setup").hidden = true;
-    $("exam-result").hidden = true;
-    $("exam-active").hidden = false;
-    $("exam-role-label").textContent = roleLabel(roleKey);
-    if (examTick) clearInterval(examTick);
-    examTick = setInterval(function () {
-      if (!exam) return;
-      $("exam-timer").textContent = examTimeText();
-      if (examTimeLeft() <= 0 && !exam.locked) {
-        exam.locked = true;
-        clearInterval(examTick);
-        examTick = null;
-        renderExam();
-        // A signed attestation at 0:00 submits on its own; otherwise the
-        // button stays live and the note asks for the signature.
-        if (examSignatureReady()) submitExam();
-      }
-    }, 1000);
-    renderExam();
+    var startBtn = $("exam-start");
+    startBtn.disabled = true;
+    // The run is signed by the server, which keeps the answer key for grading.
+    fetch("/mfg/api/exam/start", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        role: roleKey,
+        minutes: spec.minutes,
+        questions: questions.map(function (q) {
+          return { id: q.id, correctText: q.correctText, kind: q.kind, isAllergen: isAllergenQ(q) };
+        })
+      })
+    }).then(function (res) {
+      return res.json().then(function (body) {
+        if (!res.ok) throw new Error(body && body.error ? body.error : "start failed");
+        return body;
+      });
+    }).then(function (signed) {
+      startBtn.disabled = false;
+      exam = {
+        role: roleKey,
+        size: questions.length,
+        minutes: spec.minutes,
+        questions: questions,
+        answers: {},
+        index: 0,
+        startedAt: Date.now(),
+        deadline: Date.now() + spec.minutes * 60 * 1000,
+        submitted: false,
+        locked: false,
+        token: signed.token,
+        runId: signed.runId
+      };
+      // The signature must be typed by the person sitting the exam, so never prefill it.
+      $("exam-attest-check").checked = false;
+      $("exam-attest-name").value = "";
+      $("exam-setup").hidden = true;
+      $("exam-result").hidden = true;
+      $("exam-active").hidden = false;
+      $("exam-role-label").textContent = roleLabel(roleKey);
+      if (examTick) clearInterval(examTick);
+      examTick = setInterval(function () {
+        if (!exam) return;
+        $("exam-timer").textContent = examTimeText();
+        if (examTimeLeft() <= 0 && !exam.locked) {
+          exam.locked = true;
+          clearInterval(examTick);
+          examTick = null;
+          renderExam();
+          // A signed attestation at 0:00 submits on its own; otherwise the
+          // button stays live and the note asks for the signature.
+          if (examSignatureReady()) submitExam();
+        }
+      }, 1000);
+      renderExam();
+    }).catch(function (err) {
+      startBtn.disabled = false;
+      alert("Could not start a verified exam: " + (err && err.message ? err.message : "network error"));
+    });
   }
   function renderExam() {
     if (!exam) return;
@@ -1779,15 +1806,13 @@
     exam.submitted = true;
     if (examTick) { clearInterval(examTick); examTick = null; }
     var tally = examTally();
+    // The server grades against the signed answer key; the local tally is only
+    // the offline copy shown when the request cannot be made.
     var payload = {
-      role: exam.role,
-      totalQuestions: tally.total,
-      correctCount: tally.correct,
-      allergenTotal: tally.allergenTotal,
-      allergenCorrect: tally.allergenCorrect,
+      token: exam.token,
+      answers: exam.answers,
       durationSec: Math.round((Date.now() - exam.startedAt) / 1000),
-      attestationName: signature,
-      breakdown: tally.groups
+      attestationName: signature
     };
     $("exam-submit").disabled = true;
     $("exam-submit-note").textContent = "Saving your receipt…";

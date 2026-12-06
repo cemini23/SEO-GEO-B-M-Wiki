@@ -15,6 +15,11 @@ binding = "ASSETS"
 run_worker_first = true
 not_found_handling = "404-page"
 
+# Worker secrets for /mfg (set with `wrangler secret put <NAME>`):
+#   MFG_QUIZ_PASSWORD   team password + session signing key
+#   MFG_ADMIN_PASSWORD  trainer dashboard at /mfg/admin
+#   MFG_PIN_SECRET      staff PIN hash key (independent of the team password)
+#
 # D1 (MFG training). Created 2026-11-29 in ENAM.
 # Migrations live in ./migrations and apply with:
 #   wrangler d1 migrations apply mfg-training --remote

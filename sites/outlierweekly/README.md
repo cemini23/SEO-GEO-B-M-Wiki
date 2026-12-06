@@ -51,6 +51,22 @@ Prereqs: Node/`npx` with Wrangler 4, logged in with access to the
 project. `workers_dev` is off so deploy does not publish a second copy
 on `*.workers.dev`.
 
+## MFG secrets
+
+The `/mfg` training app uses three worker secrets. Set each with
+`npx wrangler secret put <NAME>`; none of them belong in the repository.
+
+| Secret | Purpose |
+|---|---|
+| `MFG_QUIZ_PASSWORD` | Team login password and the session-cookie signing key |
+| `MFG_ADMIN_PASSWORD` | Trainer dashboard login at `/mfg/admin` |
+| `MFG_PIN_SECRET` | Key for staff PIN hashes, separate from the team password |
+
+Staff PIN hashes are written with `MFG_PIN_SECRET`. Rows created before that
+secret existed verify once against `MFG_QUIZ_PASSWORD` and are re-hashed on the
+next successful login, so rotating the team password does not lock staff out.
+If `MFG_PIN_SECRET` is ever unset, the app falls back to `MFG_QUIZ_PASSWORD`.
+
 ## What NOT to do
 
 - **Do not attach `outlierweekly.com` as a Substack custom domain.** That
