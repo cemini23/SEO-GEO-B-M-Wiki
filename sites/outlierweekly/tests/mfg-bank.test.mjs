@@ -310,6 +310,21 @@ ok("Baked Eggplant options are ingredients only",
   !eggplant || !eggplant.options.some((o) => /carpaccio|meatball|burrata/i.test(o)),
   eggplant && eggplant.options.join(" | "));
 
+// Prose answers must be full phrases, not connector-led fragments.
+const connectorStart = /^(and|or|with|served|finished|topped|then|its|it|from|to|for|of)\b/i;
+const fragmentAnswers = bankA.filter((q) => ["detail", "dropdetail"].includes(q.kind) &&
+  connectorStart.test(q.correctText));
+ok("no description answer starts mid-sentence", fragmentAnswers.length === 0,
+  fragmentAnswers.slice(0, 3).map((q) => `${q.id}: ${q.correctText}`).join(" ; "));
+
+// Source strings must not carry explainers or retired pour amounts.
+const explainerDishes = data.dishes.filter((d) => /what is |comes from|its name/i.test(d.ingredients || ""));
+ok("no ingredient line carries an explainer", explainerDishes.length === 0,
+  explainerDishes.map((d) => d.name).slice(0, 3).join(", "));
+const priorBuild = MFG_BEV.filter((b) => /Prior build:[^"]*\d/i.test(b.notes || ""));
+ok("no drink note keeps a retired pour amount", priorBuild.length === 0,
+  priorBuild.map((b) => b.name).slice(0, 3).join(", "));
+
 // Shellfish label is shortened in options.
 const longShell = bankA.filter((q) => q.options.some((o) => /shellfish\//i.test(o)));
 ok("shellfish options use the short label", longShell.length === 0,
@@ -340,6 +355,8 @@ ok("the draft saves on page hide", ui.includes('addEventListener("pagehide", sav
 ok("speaker buttons are 44px on every pointer",
   /\.speak-btn \{[^}]*min-width: 44px[^}]*min-height: 44px/.test(ui));
 ok("the score follows the active filter", ui.includes("quizPool().forEach") && ui.includes("inFilter"));
+ok("a stale deck cannot show an out-of-filter question",
+  ui.includes("Self-heal a stale deck") && ui.includes("rebuildQuizDeck();\n      q = currentQuestion();"));
 ok("the offline receipt message is specific", ui.includes("offline — retry when connected"));
 ok("no Mods row is rendered", !ui.includes("<b>Mods:</b>"));
 

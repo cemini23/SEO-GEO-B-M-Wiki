@@ -872,6 +872,9 @@
       if (s.length < 6 || s.length > 60) return;
       if (/[()]/.test(s)) return;
       if (/^(show|announce|say|offer|finish|slices?)\b/i.test(s)) return;
+      // Connector-led fragments ("with stracciatella cheese…", "served with…")
+      // are partial lines, not descriptions a guest would hear.
+      if (/^(and|or|with|served|finished|topped|then|its|it|from|to|for|of)\b/i.test(s)) return;
       out.push(s);
     });
     return out;
@@ -1400,6 +1403,13 @@
 
   function renderQuiz() {
     var q = currentQuestion();
+    // Self-heal a stale deck: a question outside the active filters is never
+    // shown, whatever earlier state left the deck in.
+    if (q && !(sectionAllows(q.section) && focusAllows(q.kind) && roleAllows(q))) {
+      rebuildQuizDeck();
+      q = currentQuestion();
+      if (q && !(sectionAllows(q.section) && focusAllows(q.kind) && roleAllows(q))) q = null;
+    }
     $("q-progress").textContent = state.deck.length ? (state.index + 1) + " / " + state.deck.length : "0 / 0";
     // Score follows the active filters so it cannot contradict the deck progress.
     var inFilter = {};
