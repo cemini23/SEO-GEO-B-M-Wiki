@@ -181,6 +181,10 @@ for (const [key, profile] of Object.entries(ROLE_TRACKS)) {
     ok(`role track "${key}" stays in beverage sections`, offMenu.length === 0, String(offMenu.length));
   }
 }
+ok("the beverage section list covers the data",
+  data.bevSections.every((section) => BEV_SECTIONS.includes(section)),
+  data.bevSections.filter((section) => !BEV_SECTIONS.includes(section)).join(","));
+
 const miseQuestions = bankA.filter((q) => q.kind === "mise");
 ok("mise en place questions exist for service dishes", miseQuestions.length >= 30, String(miseQuestions.length));
 ok("every mise question names a dish", miseQuestions.every((q) => !!q.dishName && q.prompt.includes(q.dishName)));
@@ -280,6 +284,31 @@ const doubled = bankA.filter((q) => {
 });
 ok("ingredient questions have exactly one correct option", doubled.length === 0,
   doubled.slice(0, 3).map((q) => q.id).join(", "));
+
+// Ingredient and plateware options must read as real items, not dish names or
+// mid-sentence fragments.
+const dishNames = data.dishes.map((d) => d.name.toLowerCase());
+const proseStarts = /^(and|or|its|it|the|with|that|which|from|to|for|of|served|finished|topped)\b/i;
+const badOptions = bankA.filter((q) => ["ingredient", "notingredient", "mise"].includes(q.kind) &&
+  q.options.some((o) => {
+    if (proseStarts.test(o)) return true;
+    // Product names are valid drink ingredients; only food options are checked
+    // against dish titles.
+    const isBev = (BEV_SECTIONS || []).includes(q.section);
+    if (isBev) return false;
+    const needle = String(o).toLowerCase();
+    const own = String(q.dishName || "").toLowerCase();
+    return dishNames.some((name) => name !== own &&
+      (needle === name || needle.indexOf(name) !== -1 ||
+        (needle.length >= 8 && name.indexOf(needle) !== -1)));
+  }));
+ok("no ingredient option is a dish name or fragment", badOptions.length === 0,
+  badOptions.slice(0, 3).map((q) => `${q.id}: ${q.options.join(" | ")}`).join(" ; "));
+
+const eggplant = bankA.find((q) => q.dishName === "Baked Eggplant Sorrentino" && q.kind === "ingredient");
+ok("Baked Eggplant options are ingredients only",
+  !eggplant || !eggplant.options.some((o) => /carpaccio|meatball|burrata/i.test(o)),
+  eggplant && eggplant.options.join(" | "));
 
 // Shellfish label is shortened in options.
 const longShell = bankA.filter((q) => q.options.some((o) => /shellfish\//i.test(o)));

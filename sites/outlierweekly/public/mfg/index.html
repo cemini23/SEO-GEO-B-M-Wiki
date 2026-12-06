@@ -423,7 +423,9 @@
     bartender: { label: "Bartender", kinds: ["tasting", "contains", "notcontains"], beverageOnly: true },
     host: { label: "Host", kinds: ["member", "notmember", "one", "contains", "scenario"], beverageOnly: false }
   };
-  var BEV_SECTIONS = ["Cocktails", "Wine — Red", "Wine — White", "Wine — Rose", "Wine — Sparkling", "Beer", "Spirits", "Tea"];
+  // Replaced from the loaded data in boot(); kept here so the engine can also be
+// sliced and tested without booting the page.
+  var BEV_SECTIONS = ["Refreshers", "Cocktails", "Sparkling", "Caruso House Cocktails", "Wine — Red", "Wine — White", "Wine — Rose", "Wine — Sparkling", "Beer", "Spirits", "Tea"];
 
   var DATA = null;
   var BANK = [];
@@ -861,6 +863,9 @@
         if (s.length < 3 || s.length > 60) return;
         if (/^[^A-Za-z]+$/.test(s)) return;
         if (/\./.test(s)) return;
+        // Mid-sentence fragments ("and it forms the creamy interior of burrata")
+        // are prose, not ingredients.
+        if (/^(and|or|its|it|the|with|that|which|from|to|for|of|served|finished|topped)\b/i.test(s)) return;
         out.push(s);
         return;
       }
@@ -911,6 +916,18 @@
     var hay = String((dish && dish.ingredients) || "").toLowerCase();
     var needle = String(text || "").toLowerCase();
     return !!needle && hay.indexOf(needle) !== -1;
+  }
+  // An option that names a dish is not a usable ingredient or plateware option.
+  function looksLikeDishName(text, dishes, excludeName) {
+    var needle = String(text || "").toLowerCase().trim();
+    if (!needle) return false;
+    var skip = String(excludeName || "").toLowerCase().trim();
+    return (dishes || []).some(function (dish) {
+      var name = String(dish.name || "").toLowerCase().trim();
+      if (!name || name === skip) return false;
+      if (needle === name || needle.indexOf(name) !== -1) return true;
+      return needle.length >= 8 && name.indexOf(needle) !== -1;
+    });
   }
   function allergenLabel(value) {
     return /shellfish/i.test(String(value || "")) ? "Shellfish" : value;
@@ -1076,6 +1093,7 @@
           // A candidate that appears anywhere in the dish text is not a safe
           // "wrong" option, even when it is not its own segment.
           if (dishTextHas(dish, candidate)) return false;
+          if (!dish.kind && looksLikeDishName(candidate, data.dishes, dish.name)) return false;
           return !ingSegs.some(function (x) { return tooSimilar(candidate, x); });
         };
         var sectionPool = siblingIngs.filter(usable);
@@ -1083,7 +1101,7 @@
         var nameLower = String(dish.name).toLowerCase();
         if (others.length >= 3) {
           var inIt = ingSegs[Math.floor(rngIng() * ingSegs.length)];
-          if (nameLower.indexOf(inIt.toLowerCase()) === -1) {
+          if (nameLower.indexOf(inIt.toLowerCase()) === -1 && (dish.kind || !looksLikeDishName(inIt, data.dishes, dish.name))) {
             addQuestion(bank, {
               id: "ingredient:" + dish.name, kind: "ingredient", kicker: "Ingredient check", section: dish.section,
               dishName: dish.name, prompt: "Which of these is an ingredient in " + dish.name + "?",
@@ -1117,6 +1135,7 @@
           segments(other.service, "ingredient").forEach(function (s) { wideMise.push(s); });
         });
         var miseUsable = function (candidate) {
+          if (!dish.kind && looksLikeDishName(candidate, data.dishes, dish.name)) return false;
           return !miseSegs.some(function (x) { return tooSimilar(candidate, x); });
         };
         var miseNear = misePeers.filter(miseUsable);
@@ -2408,6 +2427,7 @@
       data.allergens = Object.keys(alg).map(function (k) { return alg[k]; });
     }
     DATA = data;
+    BEV_SECTIONS = (data.bevSections || []).slice();
     document.title = data.config.displayName + " — " + data.config.subtitle;
     $("hdr-sub").textContent = data.config.subtitle;
     $("hdr-name").textContent = data.config.displayName;
