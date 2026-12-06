@@ -172,6 +172,25 @@ const miseQuestions = bankA.filter((q) => q.kind === "mise");
 ok("mise en place questions exist for service dishes", miseQuestions.length >= 30, String(miseQuestions.length));
 ok("every mise question names a dish", miseQuestions.every((q) => !!q.dishName && q.prompt.includes(q.dishName)));
 
+// 6c. Quiz quality guards: no unconfirmed measures in drink options, and a
+// masked drink prompt still names the drink family.
+const bevQuestions = bankA.filter((q) => q.section && BEV_SECTIONS.includes(q.section));
+const measured = bevQuestions.filter((q) =>
+  q.options.some((o) => /^\d+(?:\.\d+)?\s*(oz|ml|dash(?:es)?|drops?)\b/i.test(o)));
+ok("no beverage option carries a measure", measured.length === 0,
+  measured.slice(0, 3).map((q) => q.id).join(", "));
+
+const espresso = bankA.find((q) => q.id === "one:Espresso Martini");
+ok("Espresso Martini prompt keeps the word martini",
+  !!espresso && /martini/i.test(espresso.prompt) && espresso.prompt.includes("____"),
+  espresso && espresso.prompt);
+
+const fullyMasked = bankA.filter((q) => q.kind === "one" &&
+  q.options.some((o) => BEV_SECTIONS.includes(q.section || "")) &&
+  q.prompt.replace(/[_.,\s]/g, "").length < 8);
+ok("no drink one-liner is reduced to blanks", fullyMasked.length === 0,
+  fullyMasked.slice(0, 3).map((q) => q.id).join(", "));
+
 // 7. Every flashcard filter has cards to show.
 const t = (v) => (typeof v === "string" ? v.trim() : "");
 const cardFilters = {

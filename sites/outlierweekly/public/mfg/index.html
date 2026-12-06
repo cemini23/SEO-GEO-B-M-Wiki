@@ -832,10 +832,21 @@
     if (shared === Math.min(A.length, B.length)) return true;
     return union > 0 && shared / union > 0.6;
   }
+  // Drink-category words stay visible so a masked prompt still says what kind
+  // of drink it is. "Espresso Martini" must read as "a martini with ...", not
+  // as two blanks that fit every martini on the list.
+  var MASK_KEEP_WORDS = {
+    martini: 1, margarita: 1, spritz: 1, sour: 1, daiquiri: 1, cosmo: 1,
+    negroni: 1, mojito: 1, old: 1, fashioned: 1, prosecco: 1, champagne: 1,
+    coffee: 1, tea: 1, beer: 1, wine: 1
+  };
   function maskName(text, name) {
     var out = String(text || "");
     var words = String(name || "").split(/\s+/).filter(function (w) { return w.length >= 3; });
-    words.forEach(function (w) {
+    var distinctive = words.filter(function (w) { return !MASK_KEEP_WORDS[w.toLowerCase()]; });
+    // If every word is a category word, mask them anyway; the answer must not print.
+    var toMask = distinctive.length ? distinctive : words;
+    toMask.forEach(function (w) {
       var re = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
       out = out.replace(re, "____");
     });
@@ -844,15 +855,19 @@
   function addQuestion(bank, spec) {
     var correct = trim(spec.correct);
     if (!spec.prompt || !correct) return;
-    var decoys = pickDecoys(spec.pool || [], correct, 3, spec.prompt);
-    if (decoys.length !== 3) return;
+    // Ask for spare candidates, then take three that stay distinct. One similar
+    // pair used to kill the whole question (e.g. Dry Martini vs Dirty Martini).
+    var candidates = pickDecoys(spec.pool || [], correct, 6, spec.prompt);
+    var chosen = [];
+    candidates.forEach(function (candidate) {
+      if (chosen.length >= 3) return;
+      if (tooSimilar(candidate, correct)) return;
+      if (chosen.some(function (pick) { return tooSimilar(candidate, pick); })) return;
+      chosen.push(candidate);
+    });
+    if (chosen.length !== 3) return;
     var rng = rngFor(spec.id || spec.prompt);
-    var options = seededShuffle([correct].concat(decoys), rng);
-    for (var i = 0; i < options.length; i += 1) {
-      for (var j = i + 1; j < options.length; j += 1) {
-        if (tooSimilar(options[i], options[j])) return;
-      }
-    }
+    var options = seededShuffle([correct].concat(chosen), rng);
     var seenOpt = {}, uniqueCount = 0;
     options.forEach(function (opt) {
       if (seenOpt[opt]) return;
@@ -975,6 +990,8 @@
         var wideIngs = [];
         data.dishes.forEach(function (other) {
           if (other.name === dish.name || other.section === dish.section) return;
+          // A drink answer set never borrows from food, or the options read as nonsense.
+          if (dish.kind ? !other.kind : !!other.kind) return;
           segments(other.ingredients, "ingredient").forEach(function (s) { wideIngs.push(s); });
         });
         var usable = function (candidate) {
@@ -1009,6 +1026,8 @@
         var wideMise = [];
         data.dishes.forEach(function (other) {
           if (other.name === dish.name || other.section === dish.section) return;
+          // Same rule: no dinner plates offered as a drink's mise en place.
+          if (dish.kind ? !other.kind : !!other.kind) return;
           segments(other.service, "ingredient").forEach(function (s) { wideMise.push(s); });
         });
         var miseUsable = function (candidate) {
