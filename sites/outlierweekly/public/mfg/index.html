@@ -116,6 +116,7 @@
   .speak-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0; margin-left: 6px; border-radius: 99px; background: #0f172a; border: 1px solid var(--border); color: var(--accent); font-size: 0.95rem; line-height: 1; vertical-align: middle; }
   .speak-btn:hover { border-color: var(--accent); }
   .speak-btn.speaking { background: var(--accent); color: #000; border-color: var(--accent); }
+  .speak-btn.voice-missing { opacity: 0.45; border-style: dashed; cursor: not-allowed; }
   /* Touch targets: the speaker and the expired-session link must clear 44px. */
   @media (pointer: coarse) {
     .speak-btn { min-width: 44px; min-height: 44px; }
@@ -414,7 +415,7 @@
     captain: { label: "Captain / Server", kinds: null, beverageOnly: false },
     runner: { label: "Food Runner / Backwaiter", kinds: ["drop", "dropdetail", "mise", "contains", "notcontains", "scenario"], beverageOnly: false },
     bartender: { label: "Bartender", kinds: ["tasting", "contains", "notcontains"], beverageOnly: true },
-    host: { label: "Host", kinds: ["steps", "one", "contains", "scenario"], beverageOnly: false }
+    host: { label: "Host", kinds: ["member", "notmember", "one", "contains", "scenario"], beverageOnly: false }
   };
   var BEV_SECTIONS = ["Cocktails", "Wine — Red", "Wine — White", "Wine — Rose", "Wine — Sparkling", "Beer", "Spirits", "Tea"];
 
@@ -517,7 +518,8 @@
     { match: /saltimbocca/i, term: "Saltimbocca", phonetic: "sal-teem-BOH-kah", lang: "it-IT" },
     { match: /scottadito/i, term: "Scottadito", phonetic: "SKOH-tah-DEE-toh", lang: "it-IT" },
     { match: /tagliata/i, term: "Tagliata", phonetic: "tah-LYAH-tah", lang: "it-IT" },
-    { match: /filet al barolo|barolo/i, term: "Filet al Barolo", phonetic: "fee-LEH al bah-ROH-loh", lang: "it-IT" },
+    { match: /filet al barolo/i, term: "Filet al Barolo", phonetic: "fee-LEH al bah-ROH-loh", lang: "it-IT" },
+    { match: /barolo/i, term: "Barolo", phonetic: "bah-ROH-loh", lang: "it-IT" },
     { match: /broccolini/i, term: "Broccolini Basilico", phonetic: "broh-koh-LEE-nee bah-ZEE-lee-koh", lang: "it-IT" },
     { match: /artichokes/i, term: "Colatura di Alici", phonetic: "koh-lah-TOO-rah dee ah-LEE-chee", lang: "it-IT" },
     { match: /tiramis/i, term: "Tiramisù", phonetic: "tee-rah-mee-SOO", lang: "it-IT" },
@@ -594,22 +596,58 @@
     }
     speakWithBrowser(p);
   }
+  // Chrome returns an empty voice list until voices load. Cache the list and
+  // refresh on voiceschanged so the first tap still gets an Italian voice.
+  var voiceCache = [];
+  function refreshVoices() {
+    try {
+      voiceCache = window.speechSynthesis.getVoices() || [];
+    } catch (err) { voiceCache = []; }
+    return voiceCache;
+  }
+  if ("speechSynthesis" in window) {
+    refreshVoices();
+    try {
+      if (typeof window.speechSynthesis.addEventListener === "function") {
+        window.speechSynthesis.addEventListener("voiceschanged", refreshVoices);
+      }
+    } catch (err) { /* older engines */ }
+  }
+  function missingVoiceState(term) {
+    speakingTerm = null;
+    Array.prototype.forEach.call(document.querySelectorAll('.speak-btn[data-pron="' + String(term).replace(/"/g, '\\"') + '"]'), function (b) {
+      b.classList.add("voice-missing");
+      b.setAttribute("title", "Voice unavailable on this device");
+      b.setAttribute("aria-label", "Pronunciation voice unavailable on this device");
+    });
+  }
   function speakWithBrowser(p) {
-    if (!("speechSynthesis" in window) || typeof window.SpeechSynthesisUtterance !== "function") return;
+    if (!("speechSynthesis" in window) || typeof window.SpeechSynthesisUtterance !== "function") {
+      missingVoiceState(p.term);
+      return;
+    }
     try {
       var utter = new SpeechSynthesisUtterance(p.speakText || p.term);
       utter.lang = p.lang || "it-IT";
       utter.rate = 0.88;
-      var voices = window.speechSynthesis.getVoices() || [];
+      var voices = voiceCache.length ? voiceCache : refreshVoices();
       var want = (p.lang || "it-IT").slice(0, 2).toLowerCase();
       var voice = voices.filter(function (v) { return String(v.lang || "").toLowerCase().slice(0, 2) === want; })[0];
-      if (voice) utter.voice = voice;
+      if (!voice) {
+        // Do not read Italian in an English voice; show the unavailable state.
+        missingVoiceState(p.term);
+        return;
+      }
+      utter.voice = voice;
       speakingTerm = p.term;
       markSpeaking();
       utter.onend = function () { clearSpeaking(p.term); };
       utter.onerror = function () { clearSpeaking(p.term); };
       window.speechSynthesis.speak(utter);
-    } catch (err) { clearSpeaking(p.term); }
+    } catch (err) {
+      missingVoiceState(p.term);
+      clearSpeaking(p.term);
+    }
   }
   function stopSpeaking() {
     if ("speechSynthesis" in window && window.speechSynthesis.cancel) {
@@ -795,7 +833,17 @@
   }
   function segments(text, mode) {
     var out = [];
+    var chunks = [];
     splitTop(text).forEach(function (raw) {
+      if (mode === "ingredient") {
+        // Ingredient lines carry sentences ("…dried oregano. Topped with …").
+        // Split those so a fragment never becomes an option.
+        String(raw || "").split(/\.\s+/).forEach(function (part) { chunks.push(part); });
+      } else {
+        chunks.push(raw);
+      }
+    });
+    chunks.forEach(function (raw) {
       var s = String(raw || "").trim()
         .replace(/^[^A-Za-z0-9(]+/, "")
         .replace(/[^A-Za-z0-9)]+$/, "")
@@ -806,6 +854,7 @@
         s = s.replace(/\s*\([^)]*\)\s*$/, "").trim();
         if (s.length < 3 || s.length > 60) return;
         if (/^[^A-Za-z]+$/.test(s)) return;
+        if (/\./.test(s)) return;
         out.push(s);
         return;
       }
@@ -849,6 +898,25 @@
     toMask.forEach(function (w) {
       var re = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
       out = out.replace(re, "____");
+    });
+    return out;
+  }
+  function dishTextHas(dish, text) {
+    var hay = String((dish && dish.ingredients) || "").toLowerCase();
+    var needle = String(text || "").toLowerCase();
+    return !!needle && hay.indexOf(needle) !== -1;
+  }
+  function allergenLabel(value) {
+    return /shellfish/i.test(String(value || "")) ? "Shellfish" : value;
+  }
+  function uniqueLabels(list) {
+    var seen = {}, out = [];
+    (list || []).forEach(function (a) {
+      var label = allergenLabel(a);
+      var key = String(label).toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      out.push(label);
     });
     return out;
   }
@@ -914,7 +982,8 @@
           });
         }
         var oneDetail = keySegment(one);
-        if (oneDetail && !nameRe.test(oneDetail)) {
+        if (oneDetail && !nameRe.test(oneDetail) &&
+            String(dish.name).toLowerCase().indexOf(oneDetail.toLowerCase()) === -1) {
           var detailPool = [];
           siblings.forEach(function (other) {
             segments(trim(other.oneLiner), "prose").forEach(function (s) { detailPool.push(s); });
@@ -944,7 +1013,8 @@
         }
         if (!dropGeneric && !dropIsName) {
           var dropDetail = keySegment(drop);
-          if (dropDetail && !nameRe.test(dropDetail)) {
+          if (dropDetail && !nameRe.test(dropDetail) &&
+              String(dish.name).toLowerCase().indexOf(dropDetail.toLowerCase()) === -1) {
             var dropPool = [];
             siblings.forEach(function (other) {
               segments(trim(other.dropLine), "prose").forEach(function (s) { dropPool.push(s); });
@@ -958,23 +1028,25 @@
         }
       }
 
-      // Allergen checks.
+      // Allergen checks. The long shellfish label is shown as "Shellfish" so
+      // option length does not give the answer away.
       var rngAllergy = rngFor("allergy:" + dish.name);
-      var notInDish = data.allergens.filter(function (a) { return !has(dish, a); });
-      if (dish.allergens.length && notInDish.length >= 3) {
-        var yes = dish.allergens[Math.floor(rngAllergy() * dish.allergens.length)];
+      var dishLabels = uniqueLabels(dish.allergens);
+      var notInDish = uniqueLabels(data.allergens.filter(function (a) { return !has(dish, a); }));
+      if (dishLabels.length && notInDish.length >= 3) {
+        var yes = dishLabels[Math.floor(rngAllergy() * dishLabels.length)];
         addQuestion(bank, {
           id: "contains:" + dish.name + ":" + yes, kind: "contains", kicker: "Allergen check", section: dish.section,
           dishName: dish.name, prompt: "Which of these does " + dish.name + " contain?",
           correct: yes, pool: notInDish
         });
       }
-      if (dish.allergens.length >= 3 && notInDish.length) {
+      if (dishLabels.length >= 3 && notInDish.length) {
         var no = notInDish[Math.floor(rngAllergy() * notInDish.length)];
         addQuestion(bank, {
           id: "notcontains:" + dish.name + ":" + no, kind: "notcontains", kicker: "Allergen check", section: dish.section,
           dishName: dish.name, prompt: "Which of these does " + dish.name + " NOT contain?",
-          correct: no, pool: dish.allergens
+          correct: no, pool: dishLabels
         });
       }
 
@@ -995,23 +1067,31 @@
           segments(other.ingredients, "ingredient").forEach(function (s) { wideIngs.push(s); });
         });
         var usable = function (candidate) {
+          // A candidate that appears anywhere in the dish text is not a safe
+          // "wrong" option, even when it is not its own segment.
+          if (dishTextHas(dish, candidate)) return false;
           return !ingSegs.some(function (x) { return tooSimilar(candidate, x); });
         };
         var sectionPool = siblingIngs.filter(usable);
         var others = sectionPool.length >= 3 ? sectionPool : siblingIngs.concat(wideIngs).filter(usable);
+        var nameLower = String(dish.name).toLowerCase();
         if (others.length >= 3) {
           var inIt = ingSegs[Math.floor(rngIng() * ingSegs.length)];
-          addQuestion(bank, {
-            id: "ingredient:" + dish.name, kind: "ingredient", kicker: "Ingredient check", section: dish.section,
-            dishName: dish.name, prompt: "Which of these is an ingredient in " + dish.name + "?",
-            correct: inIt, pool: others
-          });
+          if (nameLower.indexOf(inIt.toLowerCase()) === -1) {
+            addQuestion(bank, {
+              id: "ingredient:" + dish.name, kind: "ingredient", kicker: "Ingredient check", section: dish.section,
+              dishName: dish.name, prompt: "Which of these is an ingredient in " + dish.name + "?",
+              correct: inIt, pool: others
+            });
+          }
           var notIt = others[Math.floor(rngIng() * others.length)];
-          addQuestion(bank, {
-            id: "notingredient:" + dish.name, kind: "notingredient", kicker: "Ingredient check", section: dish.section,
-            dishName: dish.name, prompt: "Which of these is NOT an ingredient in " + dish.name + "?",
-            correct: notIt, pool: ingSegs
-          });
+          if (nameLower.indexOf(notIt.toLowerCase()) === -1) {
+            addQuestion(bank, {
+              id: "notingredient:" + dish.name, kind: "notingredient", kicker: "Ingredient check", section: dish.section,
+              dishName: dish.name, prompt: "Which of these is NOT an ingredient in " + dish.name + "?",
+              correct: notIt, pool: ingSegs
+            });
+          }
         }
       }
 
@@ -1059,9 +1139,12 @@
         }
       }
       if (peers.length < 3) return;
+      // The note itself often names the product; mask it the same way.
+      var tastePrompt = maskName(taste, item.name);
+      if (tastePrompt.replace(/_/g, "").trim().length < 12) return;
       addQuestion(bank, {
         id: "taste:" + item.name, kind: "tasting", kicker: "Tasting note", section: item.section,
-        dishName: item.name, prompt: "Which one matches this tasting note? " + taste,
+        dishName: item.name, prompt: "Which one matches this tasting note? " + tastePrompt,
         correct: item.name, pool: peers.map(function (x) { return x.name; })
       });
     });
@@ -1125,6 +1208,27 @@
         });
       });
     });
+
+    // Two dishes whose only difference was the masked name produce the same
+    // stem with two defensible answers (Calamari vs Zucchini). Drop the whole
+    // group rather than ship an ambiguous question.
+    var byStem = {};
+    bank.forEach(function (q) {
+      if (q.kind !== "one" && q.kind !== "drop") return;
+      var key = q.kind + "|" + q.prompt.toLowerCase();
+      if (!byStem[key]) byStem[key] = [];
+      byStem[key].push(q);
+    });
+    var ambiguous = {};
+    Object.keys(byStem).forEach(function (key) {
+      var group = byStem[key];
+      var answers = {};
+      group.forEach(function (q) { answers[q.correctText] = true; });
+      if (Object.keys(answers).length > 1) {
+        group.forEach(function (q) { ambiguous[q.id] = true; });
+      }
+    });
+    bank = bank.filter(function (q) { return !ambiguous[q.id]; });
 
     return bank;
   }
@@ -1533,13 +1637,19 @@
     var signed = $("exam-attest-name").value.trim();
     return checked && signed.length > 0;
   }
+  // Time locks answer changes only. The submit path stays open so a timed-out
+  // run can still be signed and saved instead of being lost.
+  function examSubmissionAllowed(state, signed) {
+    return !!(state && !state.submitted && signed);
+  }
   function updateExamSubmit() {
     var btn = $("exam-submit");
-    var ready = !!(exam && !exam.submitted && !exam.locked && examSignatureReady());
+    var signed = examSignatureReady();
+    var ready = examSubmissionAllowed(exam, signed);
     btn.disabled = !ready;
     var note = $("exam-submit-note");
-    if (exam && exam.locked) note.textContent = "Time is up. Complete the attestation and submit.";
-    else if (!examSignatureReady()) note.textContent = "Tick the attestation and sign your full name to enable submit.";
+    if (exam && exam.locked && !signed) note.textContent = "Time expired — sign and submit your exam.";
+    else if (!signed) note.textContent = "Tick the attestation and sign your full name to enable submit.";
     else note.textContent = "";
   }
   function startExam() {
@@ -1580,6 +1690,9 @@
         clearInterval(examTick);
         examTick = null;
         renderExam();
+        // A signed attestation at 0:00 submits on its own; otherwise the
+        // button stays live and the note asks for the signature.
+        if (examSignatureReady()) submitExam();
       }
     }, 1000);
     renderExam();
@@ -1594,7 +1707,8 @@
     $("exam-prompt").textContent = q.prompt;
     $("exam-options").innerHTML = q.options.map(function (text, i) {
       var cls = "opt-btn" + (chosen === text ? " selected" : "");
-      return '<button type="button" class="' + cls + '" data-exam-opt="' + i + '">' +
+      return '<button type="button" class="' + cls + '" data-exam-opt="' + i + '"' +
+        (exam.locked ? " disabled" : "") + ">" +
         '<span class="key-hint">' + (i + 1) + "</span><span>" + esc(text) + "</span></button>";
     }).join("");
     $("exam-jump").innerHTML = exam.questions.map(function (item, i) {

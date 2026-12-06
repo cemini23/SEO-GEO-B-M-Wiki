@@ -19,7 +19,7 @@ if (start < 0 || end < 0 || end <= start) {
 const engineSource = html.slice(start, end) +
   "\nthis.buildBank = buildBank;\nthis.FOCUS_KINDS = FOCUS_KINDS;\nthis.ROLE_TRACKS = ROLE_TRACKS;\n" +
   "this.BEV_SECTIONS = BEV_SECTIONS;\n" +
-  "this.canonAllergen = canonAllergen;\nthis.tooSimilar = tooSimilar;\n";
+  "this.canonAllergen = canonAllergen;\nthis.tooSimilar = tooSimilar;\nthis.pronFor = pronFor;\n";
 
 const ctx = {
   document: { querySelectorAll: () => [] },
@@ -27,7 +27,19 @@ const ctx = {
 };
 vm.createContext(ctx);
 vm.runInContext(engineSource, ctx, { filename: "mfg-engine.js" });
-const { buildBank, FOCUS_KINDS, ROLE_TRACKS, BEV_SECTIONS, canonAllergen, tooSimilar } = ctx;
+const { buildBank, FOCUS_KINDS, ROLE_TRACKS, BEV_SECTIONS, canonAllergen, tooSimilar, pronFor } = ctx;
+
+// Pure helper sliced straight out of the page, so the timeout path is tested
+// without a DOM.
+const helperStart = html.indexOf("  function examSubmissionAllowed(");
+const helperEnd = html.indexOf("  function updateExamSubmit(");
+const helperSource = helperStart > 0 && helperEnd > helperStart
+  ? html.slice(helperStart, helperEnd) + "\nthis.examSubmissionAllowed = examSubmissionAllowed;"
+  : "";
+const helperCtx = { document: { querySelectorAll: () => [] }, window: {} };
+vm.createContext(helperCtx);
+if (helperSource) vm.runInContext(helperSource, helperCtx, { filename: "mfg-exam-helper.js" });
+const examSubmissionAllowed = helperCtx.examSubmissionAllowed;
 
 // Mirror boot(): fold the beverage matrix into the dish list and dedupe allergens.
 function makeData() {
@@ -102,12 +114,13 @@ ok("question ids are unique", new Set(ids).size === ids.length, `${ids.length - 
 const byName = {};
 data.dishes.forEach((d) => { byName[d.name] = d; });
 const canon = (a) => canonAllergen(a);
-const SHELL = new Set(["shellfish", "mollusk", "crustacean"]);
+// The bank labels the long shellfish allergen as "Shellfish", so match the
+// whole family on both sides.
+const isShellFamily = (value) => /shellfish|mollusk|crustacean/i.test(canon(value));
 const inDish = (dish, option) => {
+  if (isShellFamily(option)) return (dish.allergens || []).some((a) => isShellFamily(a));
   const want = canon(option);
-  if ((dish.allergens || []).some((a) => canon(a) === want)) return true;
-  if (SHELL.has(want)) return (dish.allergens || []).some((a) => SHELL.has(canon(a)));
-  return false;
+  return (dish.allergens || []).some((a) => canon(a) === want);
 };
 const doubleCorrect = bankA.filter((q) => {
   if (q.kind !== "contains" && q.kind !== "notcontains") return false;
@@ -205,6 +218,81 @@ for (const [name, pred] of Object.entries(cardFilters)) {
   const n = data.dishes.filter(pred).length;
   ok(`flashcard filter "${name}" has cards`, n > 0, String(n));
 }
+
+// 8. Audit Batch 1 guards.
+// Timer expiry must not close the submit path.
+ok("a locked, signed exam can still submit",
+  examSubmissionAllowed({ submitted: false, locked: true }, true) === true);
+ok("a locked, unsigned exam cannot submit",
+  examSubmissionAllowed({ submitted: false, locked: true }, false) === false);
+ok("a submitted exam cannot submit again",
+  examSubmissionAllowed({ submitted: true, locked: false }, true) === false);
+
+// No two one/drop stems share a prompt with different answers.
+const stems = {};
+for (const q of bankA.filter((x) => x.kind === "one" || x.kind === "drop")) {
+  const key = `${q.kind}|${q.prompt.toLowerCase()}`;
+  stems[key] = stems[key] || new Set();
+  stems[key].add(q.correctText);
+}
+const ambiguousStems = Object.entries(stems).filter(([, answers]) => answers.size > 1);
+ok("no one/drop stem has two defensible answers", ambiguousStems.length === 0,
+  ambiguousStems.slice(0, 3).map(([k]) => k).join(" | "));
+ok("Calamari/Zucchini one-liner questions are removed",
+  !bankA.some((q) => q.id === "one:Calamari Fritti" || q.id === "one:Zucchini Fritti"));
+ok("Calamari/Zucchini drop questions are removed",
+  !bankA.some((q) => q.id === "drop:Calamari Fritti" || q.id === "drop:Zucchini Fritti"));
+
+// Host track now reaches service steps.
+const hostPool = bankA.filter((q) => {
+  const p = ROLE_TRACKS.host;
+  return (!p.kinds || p.kinds.includes(q.kind)) && (!p.beverageOnly || BEV_SECTIONS.includes(q.section));
+});
+const hostSteps = hostPool.filter((q) => ["member", "notmember"].includes(q.kind)).length;
+ok("host track has service step questions", hostSteps > 0, String(hostSteps));
+
+// Answers are not printed in their own prompt.
+const nameLower = (q) => String(q.dishName || "").toLowerCase();
+const echoed = bankA.filter((q) =>
+  ["ingredient", "notingredient", "detail", "dropdetail"].includes(q.kind) &&
+  nameLower(q) && nameLower(q).includes(q.correctText.toLowerCase()));
+ok("no ingredient/detail answer is part of its dish name", echoed.length === 0,
+  echoed.slice(0, 3).map((q) => q.id).join(", "));
+const tasteLeak = bankA.filter((q) => q.kind === "tasting" &&
+  q.prompt.toLowerCase().includes(q.correctText.toLowerCase()));
+ok("tasting prompts do not name their product", tasteLeak.length === 0,
+  tasteLeak.slice(0, 3).map((q) => q.id).join(", "));
+
+// Ingredient options are not sentence fragments, and only one option is real.
+const fragments = bankA.filter((q) => ["ingredient", "notingredient", "mise"].includes(q.kind) &&
+  q.options.some((o) => /\.\s/.test(o)));
+ok("no ingredient option is a sentence fragment", fragments.length === 0,
+  fragments.slice(0, 3).map((q) => q.id).join(", "));
+const byNameDish = {};
+data.dishes.forEach((d) => { byNameDish[d.name] = d; });
+const doubled = bankA.filter((q) => {
+  if (q.kind !== "ingredient" && q.kind !== "notingredient") return false;
+  const dish = byNameDish[q.dishName];
+  if (!dish) return true;
+  const text = String(dish.ingredients || "").toLowerCase();
+  const hits = q.options.filter((o) => text.includes(String(o).toLowerCase())).length;
+  return q.kind === "ingredient" ? hits !== 1 : hits !== q.options.length - 1;
+});
+ok("ingredient questions have exactly one correct option", doubled.length === 0,
+  doubled.slice(0, 3).map((q) => q.id).join(", "));
+
+// Shellfish label is shortened in options.
+const longShell = bankA.filter((q) => q.options.some((o) => /shellfish\//i.test(o)));
+ok("shellfish options use the short label", longShell.length === 0,
+  longShell.slice(0, 3).map((q) => q.id).join(", "));
+
+// Barolo wine vs the dish entry.
+const cocchi = pronFor("Cocchi Barolo Chinato");
+ok("Barolo wine resolves to the Barolo entry", cocchi && cocchi.term === "Barolo",
+  cocchi && cocchi.term);
+const filet = pronFor("Filet Al Barolo");
+ok("Filet al Barolo still resolves to the dish entry", filet && filet.term === "Filet al Barolo",
+  filet && filet.term);
 
 console.log(`\n${bankA.length} questions across ${new Set(bankA.map((q) => q.section)).size} sections`);
 console.log(fail === 0 ? "ALL PASS" : `${fail} FAILED`);

@@ -179,6 +179,37 @@ const data2 = await (await call("/mfg/data.json", { headers: { Cookie: staffCook
 ok("typo reaches the live data", data2.dishes.find((d) => d.name === "Caesar Salad").oneLiner === typo.oneLiner);
 ok("typo does not change config.updated", data2.config.updated === expectedVersion);
 
+// --- 3b. duplicate names are refused ---------------------------------------
+const dupCustom = await call("/mfg/api/admin/menu/save", jsonInit(adminCookie, {
+  itemType: "dish",
+  itemKey: "dish:custom:duplicate-test",
+  data: {
+    section: "Insalata", name: "Caesar Salad", oneLiner: "Duplicate name test.",
+    dropLine: "", ingredients: "Romaine, Dressing", allergens: ["Dairy"],
+    allergenDetail: "", service: "", portionNote: "", notes: "", tableside: false,
+  },
+  requireReack: false,
+}));
+const dupCustomBody = await dupCustom.json();
+ok("a custom item cannot reuse an existing name", dupCustom.status === 409,
+  `${dupCustom.status} ${JSON.stringify(dupCustomBody)}`);
+
+const dupRename = await call("/mfg/api/admin/menu/save", jsonInit(adminCookie, {
+  itemType: "dish",
+  itemKey: "dish:Zucchini Fritti",
+  data: { ...MFG_DISHES.find((d) => d.name === "Zucchini Fritti"), name: "Calamari Fritti" },
+  requireReack: false,
+}));
+ok("a baseline rename cannot collide with another dish", dupRename.status === 409, dupRename.status);
+
+const sameName = await call("/mfg/api/admin/menu/save", jsonInit(adminCookie, {
+  itemType: "dish",
+  itemKey: "dish:Caesar Salad",
+  data: { ...typo, notes: "Same-name edit is allowed." },
+  requireReack: false,
+}));
+ok("saving an item under its own name is allowed", sameName.status === 200, sameName.status);
+
 // --- 4. custom item, hide, revert ------------------------------------------
 const custom = {
   section: "Insalata", name: "Winter Citrus Salad", oneLiner: "Blood orange, fennel, olive oil.",

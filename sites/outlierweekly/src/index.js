@@ -1246,6 +1246,23 @@ async function handleMfg(request, env) {
       }
       const isBaselineKey = !itemKey.includes(":custom:") &&
         baselineNames.includes(itemKey.slice(`${itemType}:`.length));
+
+      // One active item per name: duplicates would split questions and make
+      // every option ambiguous.
+      let currentRows = [];
+      try {
+        const result = await env.MFG_DB.prepare("SELECT * FROM menu_overrides").all();
+        currentRows = (result && result.results) || [];
+      } catch { currentRows = []; }
+      const others = mfgMenuEditorItems(itemType, itemType === "dish" ? MFG_DISHES : MFG_BEV, currentRows)
+        .filter((item) => item.itemKey !== itemKey && !item.isDeleted);
+      const nameKey = (value) => String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+      const wanted = nameKey(check.item.name);
+      const clash = others.find((item) => nameKey(item.data.name) === wanted);
+      if (clash) {
+        return mfgJson(409, { error: `duplicate name: ${check.item.name}` });
+      }
+
       const saved = await mfgDbRun(
         env,
         "INSERT INTO menu_overrides (item_key, item_type, action, payload_json, updated_by, updated_at) " +
