@@ -391,6 +391,25 @@ ok("no Mods row is rendered", !ui.includes("<b>Mods:</b>"));
 const deckSync = fs.readFileSync(new URL("../scripts/mfg_deck_sync.py", import.meta.url), "utf8");
 ok("deck sync backs up the previous snapshot", deckSync.includes(".bak.txt") && deckSync.includes("backup"));
 
+// --- 9c. Beverage question hygiene -----------------------------------------
+const mixedSections = ["Cocktails", "Refreshers", "Sparkling", "Caruso House Cocktails"];
+const mixedDrinkNames = new Set(MFG_BEV.filter((b) => mixedSections.includes(b.section)).map((b) => b.name.toLowerCase()));
+const drinkNameOptions = bankA.filter((q) => q.section && BEV_SECTIONS.includes(q.section) &&
+  ["ingredient", "notingredient", "mise"].includes(q.kind) &&
+  q.options.some((o) => mixedDrinkNames.has(o.toLowerCase())));
+ok("no mixed-drink name appears as a drink ingredient option", drinkNameOptions.length === 0,
+  drinkNameOptions.slice(0, 3).map((q) => `${q.id}: ${q.options.join(" | ")}`).join(" ; "));
+
+const buildVerb = /^(top with|top|finish with|finished with|garnish with|garnished with)\s+/i;
+const verbOptions = bankA.filter((q) => q.section && BEV_SECTIONS.includes(q.section) &&
+  q.options.some((o) => buildVerb.test(o)));
+ok("no drink option is a build instruction", verbOptions.length === 0,
+  verbOptions.slice(0, 3).map((q) => q.id).join(", "));
+
+const amountNotes = MFG_BEV.filter((b) => /\b\d+(?:\.\d+)?\s*(oz|ml|dash)\b/i.test(b.notes || ""));
+ok("no drink note carries a pour amount", amountNotes.length === 0,
+  amountNotes.map((b) => b.name).slice(0, 3).join(", "));
+
 // --- 10. PWA completeness ---------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(new URL("../public/mfg-manifest.json", import.meta.url), "utf8"));
 ok("manifest lists a 192 icon", manifest.icons.some((i) => i.sizes === "192x192" && i.type === "image/png"));

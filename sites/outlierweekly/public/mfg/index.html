@@ -858,6 +858,9 @@
         .trim();
       if (!s) return;
       if (mode === "ingredient") {
+        // Drop a build verb so the answer is the item, not an instruction
+        // ("Top with Peychaud's Bitter" -> "Peychaud's Bitter").
+        s = s.replace(/^(top with|top|finish with|finished with|garnish with|garnished with)\s+/i, "").trim();
         // Keep the ingredient, drop a trailing parenthetical ("Parmesan (24 mo)").
         s = s.replace(/\s*\([^)]*\)\s*$/, "").trim();
         if (s.length < 3 || s.length > 60) return;
@@ -996,6 +999,11 @@
     var food = data.dishes.filter(function (d) { return !d.kind; });
     // How many dishes share each mise item; a widely shared item makes a
     // coin-flip question, so it is never used as the answer.
+    // Mixed drinks whose names must never appear as an ingredient option.
+    var mixedSectionNames = ["Cocktails", "Refreshers", "Sparkling", "Caruso House Cocktails"];
+    var mixedDrinks = data.dishes.filter(function (item) {
+      return item.kind && mixedSectionNames.indexOf(item.section) !== -1;
+    });
     var serviceFreq = {};
     data.dishes.forEach(function (item) {
       var seen = {};
@@ -1114,15 +1122,25 @@
           // A candidate that appears anywhere in the dish text is not a safe
           // "wrong" option, even when it is not its own segment.
           if (dishTextHas(dish, candidate)) return false;
-          if (!dish.kind && looksLikeDishName(candidate, data.dishes, dish.name)) return false;
+          if (dish.kind) {
+            if (looksLikeDishName(candidate, mixedDrinks, dish.name)) return false;
+          } else if (looksLikeDishName(candidate, data.dishes, dish.name)) {
+            return false;
+          }
           return !ingSegs.some(function (x) { return tooSimilar(candidate, x); });
         };
         var sectionPool = siblingIngs.filter(usable);
         var others = sectionPool.length >= 3 ? sectionPool : siblingIngs.concat(wideIngs).filter(usable);
         var nameLower = String(dish.name).toLowerCase();
-        if (others.length >= 3) {
-          var inIt = ingSegs[Math.floor(rngIng() * ingSegs.length)];
-          if (nameLower.indexOf(inIt.toLowerCase()) === -1 && (dish.kind || !looksLikeDishName(inIt, data.dishes, dish.name))) {
+        var safeIngSegs = ingSegs.filter(function (s) {
+          // Its own drink name is excluded too: "Grapefruit Soda" as an option
+          // inside the Grapefruit Soda question reads as the dish, not a pour.
+          return !(dish.kind && looksLikeDishName(s, mixedDrinks, ""));
+        });
+        if (others.length >= 3 && safeIngSegs.length) {
+          var inIt = safeIngSegs[Math.floor(rngIng() * safeIngSegs.length)];
+          if (nameLower.indexOf(inIt.toLowerCase()) === -1 &&
+              (dish.kind || !looksLikeDishName(inIt, data.dishes, dish.name))) {
             addQuestion(bank, {
               id: "ingredient:" + dish.name, kind: "ingredient", kicker: "Ingredient check", section: dish.section,
               dishName: dish.name, prompt: "Which of these is an ingredient in " + dish.name + "?",
@@ -1134,7 +1152,7 @@
             addQuestion(bank, {
               id: "notingredient:" + dish.name, kind: "notingredient", kicker: "Ingredient check", section: dish.section,
               dishName: dish.name, prompt: "Which of these is NOT an ingredient in " + dish.name + "?",
-              correct: notIt, pool: ingSegs
+              correct: notIt, pool: safeIngSegs
             });
           }
         }
@@ -1156,7 +1174,11 @@
           segments(other.service, "ingredient").forEach(function (s) { wideMise.push(s); });
         });
         var miseUsable = function (candidate) {
-          if (!dish.kind && looksLikeDishName(candidate, data.dishes, dish.name)) return false;
+          if (dish.kind) {
+            if (looksLikeDishName(candidate, mixedDrinks, dish.name)) return false;
+          } else if (looksLikeDishName(candidate, data.dishes, dish.name)) {
+            return false;
+          }
           return !miseSegs.some(function (x) { return tooSimilar(candidate, x); });
         };
         var miseNear = misePeers.filter(miseUsable);
