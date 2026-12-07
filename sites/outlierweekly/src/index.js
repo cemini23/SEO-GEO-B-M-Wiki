@@ -2151,7 +2151,7 @@ const PUBLIC_CSP = [
   "style-src 'self' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data:",
-  "connect-src 'self' https://cloudflareinsights.com",
+  "connect-src 'self' https://cloudflareinsights.com https://fonts.googleapis.com https://fonts.gstatic.com",
   "media-src 'self'",
   "manifest-src 'self'",
   "worker-src 'none'",

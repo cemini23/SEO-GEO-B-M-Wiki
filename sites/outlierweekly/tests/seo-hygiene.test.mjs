@@ -85,9 +85,24 @@ ok("CSP frame-ancestors none", hubCsp.includes("frame-ancestors 'none'"));
 ok("CSP form-action self", hubCsp.includes("form-action 'self'"));
 ok("CSP allows Google Fonts CSS", hubCsp.includes("https://fonts.googleapis.com"));
 ok("CSP allows Google Fonts files", hubCsp.includes("https://fonts.gstatic.com"));
+ok("CSP allows Google Fonts over connect-src", /connect-src[^;]*fonts\.googleapis\.com/.test(hubCsp));
+ok("CSP allows font files over connect-src", /connect-src[^;]*fonts\.gstatic\.com/.test(hubCsp));
 ok("CSP allows Cloudflare Insights script", hubCsp.includes("https://static.cloudflareinsights.com"));
 ok("CSP allows Cloudflare RUM endpoint", hubCsp.includes("https://cloudflareinsights.com"));
 ok("CSP has no unsafe-inline script", !/script-src[^;]*unsafe-inline/.test(hubCsp));
+
+// --- 3c. Social tags, favicon, and AA link text on the homepage -----------
+ok("home has an og:image", home.includes('property="og:image" content="https://outlierweekly.com/og/outlierweekly-card.png"'));
+ok("home declares og:image size", home.includes('property="og:image:width" content="1200"') && home.includes('property="og:image:height" content="630"'));
+ok("home has a large Twitter card", home.includes('name="twitter:card" content="summary_large_image"'));
+ok("home has a Twitter image", home.includes('name="twitter:image" content="https://outlierweekly.com/og/outlierweekly-card.png"'));
+ok("home links the favicon", home.includes('<link rel="icon" href="/favicon.ico"'));
+ok("home links the Apple touch icon", home.includes('<link rel="apple-touch-icon" href="/apple-touch-icon.png"'));
+const hubLinks = home.match(/<a\b[^>]*>hub<\/a>/g) || [];
+ok("home has hub links", hubLinks.length > 0, hubLinks.length);
+ok("home gives every hub link a name", hubLinks.every((tag) => tag.includes("aria-label=")));
+const hereLinks = home.match(/<a\b[^>]*>here<\/a>/g) || [];
+ok("home gives the here link a name", hereLinks.length > 0 && hereLinks.every((tag) => tag.includes("aria-label=")));
 
 // --- 4. Markdown negotiation on public routes ------------------------------
 const mdRes = await call("/flavor-origins/", { headers: { Accept: "text/markdown" } });

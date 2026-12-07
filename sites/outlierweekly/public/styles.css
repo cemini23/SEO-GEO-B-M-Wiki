@@ -5,7 +5,7 @@
   --bg-soft: #f0f0f0;
   --text: #363737;
   --text-dim: #757575;
-  --accent: #ff6719;
+  --accent: #c24a00;
   --border: #e6e6e6;
   --max-width: 680px;
 }
@@ -134,7 +134,7 @@ a.subscribe:active {
 }
 
 a.subscribe:hover {
-  background: #ff5600;
+  background: #a63f00;
   color: #ffffff;
 }
 
