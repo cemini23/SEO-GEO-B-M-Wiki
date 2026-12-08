@@ -329,7 +329,7 @@
         <p class="muted small">Price, body, region and grapes for the quiz set.</p>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>Wine</th><th>Price</th><th>Body</th><th>Region</th><th>Grapes</th></tr></thead>
+            <thead><tr><th>Wine</th><th>Price</th><th>Body</th><th>Region</th><th>Grapes</th><th>Tasting notes</th></tr></thead>
             <tbody id="sheet-body"></tbody>
           </table>
         </div>
@@ -425,7 +425,7 @@
     allergy: ["contains", "notcontains", "scenario", "mod"],
     ingredient: ["ingredient", "notingredient"],
     mise: ["mise"],
-    sheet: ["sheetprice", "sheetbody", "sheetregion", "sheetgrapes"],
+    sheet: ["sheetprice", "sheetbody", "sheetregion", "sheetgrapes", "sheettasting"],
     beverage: ["tasting"],
     steps: ["member", "notmember"]
   };
@@ -436,7 +436,7 @@
     ALL: { label: "All Staff", kinds: null, beverageOnly: false },
     captain: { label: "Captain / Server", kinds: null, beverageOnly: false },
     runner: { label: "Food Runner / Backwaiter", kinds: ["drop", "dropdetail", "mise", "contains", "notcontains", "scenario"], beverageOnly: false },
-    bartender: { label: "Bartender", kinds: ["tasting", "contains", "notcontains", "sheetprice", "sheetbody", "sheetregion", "sheetgrapes"], beverageOnly: true },
+    bartender: { label: "Bartender", kinds: ["tasting", "contains", "notcontains", "sheetprice", "sheetbody", "sheetregion", "sheetgrapes", "sheettasting"], beverageOnly: true },
     host: { label: "Host", kinds: ["member", "notmember", "one", "contains", "scenario"], beverageOnly: false }
   };
   // Replaced from the loaded data in boot(); kept here so the engine can also be
@@ -448,7 +448,7 @@
   var BY_ID = {};
   var state = { missed: [], answered: {}, deck: [], index: 0, streak: 0, mastered: [] };
   var view = "db";
-  var filters = { section: "ALL", focus: "allergy" };
+  var filters = { section: "ALL", focus: "ALL" };
   var me = null;
   var role = "ALL";
   var exam = null;
@@ -1286,6 +1286,7 @@
       var regions = uniqueStrings(sheet.map(function (wine) { return wine.region; }));
       var prices = uniqueStrings(sheet.map(priceLabel));
       var grapes = uniqueStrings(sheet.map(function (wine) { return wine.grapes; }));
+      var tastingNotes = uniqueStrings(sheet.map(function (wine) { return wine.tastingNote; }));
       var lights = sheet.filter(function (wine) { return wine.body === "Light"; }).map(function (wine) { return wine.name; });
       var mediums = sheet.filter(function (wine) { return wine.body === "Medium"; }).map(function (wine) { return wine.name; });
       sheet.forEach(function (wine) {
@@ -1301,6 +1302,13 @@
             id: "sheetprice:" + wine.name, kind: "sheetprice", kicker: "Wine sheet · price", section: null,
             prompt: "What is the bottle price of " + wine.name + "?", correct: priceLabel(wine),
             pool: prices.filter(function (price) { return price !== priceLabel(wine); })
+          });
+        }
+        if (tastingNotes.length >= 4) {
+          addQuestion(bank, {
+            id: "sheettasting:" + wine.name, kind: "sheettasting", kicker: "Wine sheet · tasting note", section: null,
+            prompt: "Which tasting note belongs to " + wine.name + "?", correct: wine.tastingNote,
+            pool: tastingNotes.filter(function (note) { return note !== wine.tastingNote; })
           });
         }
         if (grapes.length >= 4) {
@@ -1525,7 +1533,7 @@
     $("sheet-body").innerHTML = rows.map(function (w) {
       var price = "$" + w.priceBottle + " btl" + (w.priceGlass ? " / $" + w.priceGlass + " gl" : "");
       return "<tr><td><b>" + esc(w.name) + "</b></td><td>" + esc(price) + "</td><td>" + esc(w.body) +
-        "</td><td>" + esc(w.region) + "</td><td>" + esc(w.grapes) + "</td></tr>";
+        "</td><td>" + esc(w.region) + "</td><td>" + esc(w.grapes) + "</td><td>" + esc(w.tastingNote || "") + "</td></tr>";
     }).join("");
   }
 
@@ -1992,6 +2000,7 @@
     if (kind === "one" || kind === "detail") return "One-liners";
     if (kind === "drop" || kind === "dropdetail") return "Drop lines";
     if (kind === "tasting") return "Tasting notes";
+    if (kind.indexOf("sheet") === 0) return "Wine cheat sheet";
     if (kind === "member" || kind === "notmember") return "Steps of service";
     return "Other";
   }
@@ -2297,7 +2306,7 @@
   }
 
   function initFilters() {
-    // Allergens and ingredients are the tested areas, so the quiz opens there.
+    // The quiz opens on every topic; staff narrow it from the filter.
     $("focus-filter").value = filters.focus;
     var sectionSelect = $("section-filter");
     var options = ['<option value="ALL">All sections</option>'].concat(

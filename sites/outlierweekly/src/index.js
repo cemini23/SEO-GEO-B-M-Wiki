@@ -497,6 +497,7 @@ export function mfgKindGroup(kind) {
   if (kind === "one" || kind === "detail") return "One-liners";
   if (kind === "drop" || kind === "dropdetail") return "Drop lines";
   if (kind === "tasting") return "Tasting notes";
+  if (String(kind).indexOf("sheet") === 0) return "Wine cheat sheet";
   if (kind === "member" || kind === "notmember") return "Steps of service";
   return "Other";
 }

@@ -231,15 +231,15 @@ ok("no drink one-liner is reduced to blanks", fullyMasked.length === 0,
 // 6d. Wine cheat sheet questions.
 const sheetQ = bankA.filter((q) => q.kind.indexOf("sheet") === 0);
 ok("the wine sheet builds questions", sheetQ.length >= 30, String(sheetQ.length));
-for (const kind of ["sheetprice", "sheetbody", "sheetregion", "sheetgrapes"]) {
+for (const kind of ["sheetprice", "sheetbody", "sheetregion", "sheetgrapes", "sheettasting"]) {
   const n = sheetQ.filter((q) => q.kind === kind).length;
   ok(`wine sheet ${kind} has questions`, n >= 8, String(n));
 }
 ok("every sheet wine exists in the beverage data",
   MFG_WINE_SHEET.every((w) => MFG_BEV.some((b) => b.name === w.name)),
   MFG_WINE_SHEET.filter((w) => !MFG_BEV.some((b) => b.name === w.name)).map((w) => w.name).join(", "));
-ok("every sheet wine has price, body, region and grapes",
-  MFG_WINE_SHEET.every((w) => w.region && w.grapes && w.body && w.priceBottle > 0));
+ok("every sheet wine has price, body, region, grapes and a tasting note",
+  MFG_WINE_SHEET.every((w) => w.region && w.grapes && w.body && w.priceBottle > 0 && w.tastingNote));
 const priceDrift = MFG_WINE_SHEET.filter((w) => {
   const bev = MFG_BEV.find((b) => b.name === w.name);
   return !bev || bev.price !== "$" + w.priceBottle;
@@ -402,6 +402,7 @@ ok("the queue flushes on reconnect", ui.includes('addEventListener("online", flu
 ok("the draft saves on page hide", ui.includes('addEventListener("pagehide", saveExamDraft)'));
 ok("speaker buttons are 44px on every pointer",
   /\.speak-btn \{[^}]*min-width: 44px[^}]*min-height: 44px/.test(ui));
+ok("the quiz opens on all topics", ui.includes('focus: "ALL"'));
 ok("the score follows the active filter", ui.includes("quizPool().forEach") && ui.includes("inFilter"));
 ok("a stale deck cannot show an out-of-filter question",
   ui.includes("Self-heal a stale deck") && ui.includes("rebuildQuizDeck();\n      q = currentQuestion();"));
