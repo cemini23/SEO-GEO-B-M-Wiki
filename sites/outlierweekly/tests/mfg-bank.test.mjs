@@ -362,7 +362,7 @@ ok("no description option is a single word",
 
 const chopped = data.dishes.find((d) => d.name === "Italian Chopped Salad");
 ok("the chopped salad one-liner has no allergen bleed",
-  !!chopped && chopped.oneLiner.endsWith("chickpeas.") && !/Mushrooms roasted/i.test(chopped.oneLiner),
+  !!chopped && chopped.oneLiner.endsWith("pickled peppers.") && !/Mushrooms roasted/i.test(chopped.oneLiner),
   chopped && chopped.oneLiner);
 
 // Source strings must not carry explainers or retired pour amounts.
