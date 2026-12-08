@@ -34,6 +34,11 @@ const byName = n => MFG_DISHES.find(d => d.name === n);
 ok("Chicken Saltimbocca splits Capsicum and Nightshade",
   byName("Chicken Saltimbocca").allergens.includes("Capsicum") && byName("Chicken Saltimbocca").allergens.includes("Nightshade"));
 ok("Warm Apple Budino has no Tree Nuts", !byName("Warm Apple Budino").allergens.includes("Tree Nuts"));
+ok("Warm Apple Budino has no Gluten after the pastry drop",
+  !byName("Warm Apple Budino").allergens.includes("Gluten") &&
+  !/puff pastry/i.test(byName("Warm Apple Budino").ingredients));
+ok("Italian Chopped Salad lists white and red wine alcohol",
+  /white wine & red wine/i.test(byName("Italian Chopped Salad").allergenDetail));
 ok("Italian Chopped Salad has a one-liner", byName("Italian Chopped Salad").oneLiner.startsWith("Our Tre Colore"));
 ok("Stracciatella drop line is Tiramisu", byName("Stracciatella Tiramisù").dropLine === "Tiramisu");
 ok("Porterhouse drop line says temperature", /SAY TEMPERATURE/i.test(byName("60 Day, 40 oz Porterhouse for 2").dropLine));
