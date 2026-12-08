@@ -196,6 +196,7 @@
       <button type="button" role="tab" data-mode="missed" aria-selected="false">Missed (<span id="missed-count">0</span>)</button>
       <button type="button" role="tab" data-mode="ref" aria-selected="false">Reference</button>
       <button type="button" role="tab" data-mode="steps" aria-selected="false">Steps</button>
+      <button type="button" role="tab" data-mode="sheet" aria-selected="false">Wine Sheet</button>
       <button type="button" role="tab" data-mode="exam" aria-selected="false">Test-Out</button>
     </div>
   </header>
@@ -225,6 +226,7 @@
         <option value="ingredient">Ingredients</option>
         <option value="mise">Mise en Place</option>
         <option value="beverage">Beverages</option>
+        <option value="sheet">Wine Cheat Sheet</option>
         <option value="one">One-Liners</option>
         <option value="drop">Drop Lines</option>
         <option value="steps">Steps of Service</option>
@@ -321,6 +323,19 @@
       </div>
     </section>
 
+    <section id="sheet-view" hidden>
+      <div class="card">
+        <h2>Wine Cheat Sheet</h2>
+        <p class="muted small">Price, body, region and grapes for the quiz set.</p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Wine</th><th>Price</th><th>Body</th><th>Region</th><th>Grapes</th></tr></thead>
+            <tbody id="sheet-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <section id="exam-view" hidden>
       <div id="exam-resume" class="card" hidden>
         <h2 style="margin-top:0;">Exam in progress</h2>
@@ -410,6 +425,7 @@
     allergy: ["contains", "notcontains", "scenario", "mod"],
     ingredient: ["ingredient", "notingredient"],
     mise: ["mise"],
+    sheet: ["sheetprice", "sheetbody", "sheetregion", "sheetgrapes"],
     beverage: ["tasting"],
     steps: ["member", "notmember"]
   };
@@ -420,7 +436,7 @@
     ALL: { label: "All Staff", kinds: null, beverageOnly: false },
     captain: { label: "Captain / Server", kinds: null, beverageOnly: false },
     runner: { label: "Food Runner / Backwaiter", kinds: ["drop", "dropdetail", "mise", "contains", "notcontains", "scenario"], beverageOnly: false },
-    bartender: { label: "Bartender", kinds: ["tasting", "contains", "notcontains"], beverageOnly: true },
+    bartender: { label: "Bartender", kinds: ["tasting", "contains", "notcontains", "sheetprice", "sheetbody", "sheetregion", "sheetgrapes"], beverageOnly: true },
     host: { label: "Host", kinds: ["member", "notmember", "one", "contains", "scenario"], beverageOnly: false }
   };
   // Replaced from the loaded data in boot(); kept here so the engine can also be
@@ -1253,6 +1269,61 @@
       });
     });
 
+
+    // Wine cheat sheet: price, body, region and grapes.
+    if (data.wineSheet && data.wineSheet.length) {
+      var sheet = data.wineSheet;
+      var uniqueStrings = function (values) {
+        var seen = {}, out = [];
+        values.forEach(function (value) {
+          if (!value || seen[value]) return;
+          seen[value] = true;
+          out.push(value);
+        });
+        return out;
+      };
+      var priceLabel = function (wine) { return "$" + wine.priceBottle + " btl"; };
+      var regions = uniqueStrings(sheet.map(function (wine) { return wine.region; }));
+      var prices = uniqueStrings(sheet.map(priceLabel));
+      var grapes = uniqueStrings(sheet.map(function (wine) { return wine.grapes; }));
+      var lights = sheet.filter(function (wine) { return wine.body === "Light"; }).map(function (wine) { return wine.name; });
+      var mediums = sheet.filter(function (wine) { return wine.body === "Medium"; }).map(function (wine) { return wine.name; });
+      sheet.forEach(function (wine) {
+        if (regions.length >= 4) {
+          addQuestion(bank, {
+            id: "sheetregion:" + wine.name, kind: "sheetregion", kicker: "Wine sheet · region", section: null,
+            prompt: "Which region is " + wine.name + " from?", correct: wine.region,
+            pool: regions.filter(function (region) { return region !== wine.region; })
+          });
+        }
+        if (prices.length >= 4) {
+          addQuestion(bank, {
+            id: "sheetprice:" + wine.name, kind: "sheetprice", kicker: "Wine sheet · price", section: null,
+            prompt: "What is the bottle price of " + wine.name + "?", correct: priceLabel(wine),
+            pool: prices.filter(function (price) { return price !== priceLabel(wine); })
+          });
+        }
+        if (grapes.length >= 4) {
+          addQuestion(bank, {
+            id: "sheetgrapes:" + wine.name, kind: "sheetgrapes", kicker: "Wine sheet · grapes", section: null,
+            prompt: "Which grape is " + wine.name + " made from?", correct: wine.grapes,
+            pool: grapes.filter(function (grape) { return grape !== wine.grapes; })
+          });
+        }
+        if (wine.body === "Light" && mediums.length >= 3) {
+          addQuestion(bank, {
+            id: "sheetbody:" + wine.name, kind: "sheetbody", kicker: "Wine sheet · body", section: null,
+            prompt: "Which of these is a light-bodied wine?", correct: wine.name, pool: mediums
+          });
+        } else if (wine.body === "Medium" && lights.length >= 3) {
+          addQuestion(bank, {
+            id: "sheetbody:" + wine.name, kind: "sheetbody", kicker: "Wine sheet · body", section: null,
+            prompt: "Which of these is a medium-bodied wine?", correct: wine.name, pool: lights
+          });
+        }
+      });
+    }
+
     // Steps of service.
     data.steps.forEach(function (approach) {
       var own = approach.steps.slice();
@@ -1445,6 +1516,16 @@
       return '<button type="button" class="pill' + (safe[d.key] ? " on" : "") +
         '" data-safe="' + d.key + '" aria-pressed="' + (safe[d.key] ? "true" : "false") + '">' +
         esc(d.label) + "</button>";
+    }).join("");
+  }
+
+
+  function renderSheet() {
+    var rows = DATA.wineSheet || [];
+    $("sheet-body").innerHTML = rows.map(function (w) {
+      var price = "$" + w.priceBottle + " btl" + (w.priceGlass ? " / $" + w.priceGlass + " gl" : "");
+      return "<tr><td><b>" + esc(w.name) + "</b></td><td>" + esc(price) + "</td><td>" + esc(w.body) +
+        "</td><td>" + esc(w.region) + "</td><td>" + esc(w.grapes) + "</td></tr>";
     }).join("");
   }
 
@@ -2080,7 +2161,7 @@
 
   function setView(next) {
     view = next;
-    ["db", "quiz", "flash", "missed", "ref", "steps", "exam"].forEach(function (name) {
+    ["db", "quiz", "flash", "missed", "ref", "steps", "sheet", "exam"].forEach(function (name) {
       $(name + "-view").hidden = name !== next;
     });
     Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (btn) {
@@ -2094,6 +2175,7 @@
     if (next === "missed") renderMissed();
     if (next === "ref") renderRef();
     if (next === "steps") renderSteps();
+    if (next === "sheet") renderSheet();
     if (next === "exam") {
       if (exam && !exam.submitted) renderExam();
       else if ($("exam-result").hidden) {
@@ -2484,6 +2566,7 @@
       data.allergens = Object.keys(alg).map(function (k) { return alg[k]; });
     }
     DATA = data;
+    DATA.wineSheet = data.wineSheet || [];
     BEV_SECTIONS = (data.bevSections || []).slice();
     document.title = data.config.displayName + " — " + data.config.subtitle;
     $("hdr-sub").textContent = data.config.subtitle;

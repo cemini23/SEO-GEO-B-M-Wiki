@@ -9,6 +9,7 @@ import {
   MFG_STEPS,
   MFG_DISHES,
   MFG_CHANGELOG,
+  MFG_WINE_SHEET,
 } from "./mfg-data.js";
 import { MFG_BEV, MFG_BEV_SECTIONS } from "./mfg-bev.js";
 
@@ -984,6 +985,7 @@ export async function getLiveMenuData(env) {
     dishes: mfgMergeMenu(dishes, "dish", overrides),
     bev: mfgMergeMenu(bev, "bev", overrides),
     changelog: editorLog.concat(changelog),
+    wineSheet: MFG_WINE_SHEET,
     sections: MFG_SECTIONS.slice(),
     bevSections: MFG_BEV_SECTIONS.slice(),
     allergens: mfgAllergenVocab(),
@@ -1931,6 +1933,7 @@ async function handleMfg(request, env) {
       bev: live.bev,
       bevSections: live.bevSections,
       changelog: live.changelog,
+      wineSheet: live.wineSheet || MFG_WINE_SHEET,
     };
     return new Response(JSON.stringify(payload), {
       status: 200,

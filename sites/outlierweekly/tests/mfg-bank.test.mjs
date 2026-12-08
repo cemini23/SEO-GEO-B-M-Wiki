@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import vm from "node:vm";
 
-import { MFG_CONFIG, MFG_SECTIONS, MFG_ALLERGENS, MFG_STEPS, MFG_DISHES } from "../src/mfg-data.js";
+import { MFG_CONFIG, MFG_SECTIONS, MFG_ALLERGENS, MFG_STEPS, MFG_DISHES, MFG_WINE_SHEET } from "../src/mfg-data.js";
 import { MFG_BEV, MFG_BEV_SECTIONS } from "../src/mfg-bev.js";
 
 const html = fs.readFileSync(new URL("../public/mfg/index.html", import.meta.url), "utf8");
@@ -51,6 +51,7 @@ function makeData() {
     dishes: MFG_DISHES.slice(),
     bev: MFG_BEV,
     bevSections: MFG_BEV_SECTIONS,
+    wineSheet: MFG_WINE_SHEET,
   };
   const secs = data.sections.slice();
   MFG_BEV_SECTIONS.forEach((s) => { if (!secs.includes(s)) secs.push(s); });
@@ -226,6 +227,25 @@ const fullyMasked = bankA.filter((q) => q.kind === "one" &&
   q.prompt.replace(/[_.,\s]/g, "").length < 8);
 ok("no drink one-liner is reduced to blanks", fullyMasked.length === 0,
   fullyMasked.slice(0, 3).map((q) => q.id).join(", "));
+
+// 6d. Wine cheat sheet questions.
+const sheetQ = bankA.filter((q) => q.kind.indexOf("sheet") === 0);
+ok("the wine sheet builds questions", sheetQ.length >= 30, String(sheetQ.length));
+for (const kind of ["sheetprice", "sheetbody", "sheetregion", "sheetgrapes"]) {
+  const n = sheetQ.filter((q) => q.kind === kind).length;
+  ok(`wine sheet ${kind} has questions`, n >= 8, String(n));
+}
+ok("every sheet wine exists in the beverage data",
+  MFG_WINE_SHEET.every((w) => MFG_BEV.some((b) => b.name === w.name)),
+  MFG_WINE_SHEET.filter((w) => !MFG_BEV.some((b) => b.name === w.name)).map((w) => w.name).join(", "));
+ok("every sheet wine has price, body, region and grapes",
+  MFG_WINE_SHEET.every((w) => w.region && w.grapes && w.body && w.priceBottle > 0));
+const priceDrift = MFG_WINE_SHEET.filter((w) => {
+  const bev = MFG_BEV.find((b) => b.name === w.name);
+  return !bev || bev.price !== "$" + w.priceBottle;
+});
+ok("sheet prices match the beverage data", priceDrift.length === 0,
+  priceDrift.map((w) => w.name).join(", "));
 
 // 7. Every flashcard filter has cards to show.
 const t = (v) => (typeof v === "string" ? v.trim() : "");
@@ -406,7 +426,7 @@ const verbOptions = bankA.filter((q) => q.section && BEV_SECTIONS.includes(q.sec
 ok("no drink option is a build instruction", verbOptions.length === 0,
   verbOptions.slice(0, 3).map((q) => q.id).join(", "));
 
-const amountNotes = MFG_BEV.filter((b) => /\b\d+(?:\.\d+)?\s*(oz|ml|dash)\b/i.test(b.notes || ""));
+const amountNotes = MFG_BEV.filter((b) => /\b\d+(?:\.\d+)?\s*oz\b|\bdash(?:es)?\b/i.test(b.notes || ""));
 ok("no drink note carries a pour amount", amountNotes.length === 0,
   amountNotes.map((b) => b.name).slice(0, 3).join(", "));
 
