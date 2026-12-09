@@ -230,7 +230,10 @@ ok("no drink one-liner is reduced to blanks", fullyMasked.length === 0,
 
 // 6d. Wine cheat sheet questions.
 const sheetQ = bankA.filter((q) => q.kind.indexOf("sheet") === 0);
-ok("the wine sheet builds questions", sheetQ.length >= 30, String(sheetQ.length));
+ok("the wine sheet builds questions", sheetQ.length >= 90, String(sheetQ.length));
+ok("the sheet covers red, white and sparkling",
+  ["Red", "White", "Sparkling"].every((group) => MFG_WINE_SHEET.some((w) => w.group === group)),
+  [...new Set(MFG_WINE_SHEET.map((w) => w.group))].join(", "));
 for (const kind of ["sheetprice", "sheetbody", "sheetregion", "sheetgrapes", "sheettasting"]) {
   const n = sheetQ.filter((q) => q.kind === kind).length;
   ok(`wine sheet ${kind} has questions`, n >= 8, String(n));

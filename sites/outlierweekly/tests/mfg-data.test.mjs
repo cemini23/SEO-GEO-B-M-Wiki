@@ -49,6 +49,7 @@ const winePrices = {
   "Contessa Chiara / Barolo": "$95",
   "Villa Antinori / Peppoli Chianti Classico": "$65",
   "Bramare / Viña Cobos Malbec": "$90",
+  "Chateau Montelena / Estate Cabernet Sauvignon": "$259",
 };
 ok("wine prices follow the detail cards",
   Object.entries(winePrices).every(([name, price]) => wine(name) && wine(name).price === price),

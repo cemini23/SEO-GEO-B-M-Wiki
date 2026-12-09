@@ -329,7 +329,7 @@
         <p class="muted small">Price, body, region and grapes for the quiz set.</p>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>Wine</th><th>Price</th><th>Body</th><th>Region</th><th>Grapes</th><th>Tasting notes</th></tr></thead>
+            <thead><tr><th>Section</th><th>Wine</th><th>Price</th><th>Body</th><th>Region</th><th>Grapes</th><th>Tasting notes</th></tr></thead>
             <tbody id="sheet-body"></tbody>
           </table>
         </div>
@@ -1289,6 +1289,7 @@
       var tastingNotes = uniqueStrings(sheet.map(function (wine) { return wine.tastingNote; }));
       var lights = sheet.filter(function (wine) { return wine.body === "Light"; }).map(function (wine) { return wine.name; });
       var mediums = sheet.filter(function (wine) { return wine.body === "Medium"; }).map(function (wine) { return wine.name; });
+      var fulls = sheet.filter(function (wine) { return wine.body === "Full"; }).map(function (wine) { return wine.name; });
       sheet.forEach(function (wine) {
         if (regions.length >= 4) {
           addQuestion(bank, {
@@ -1323,10 +1324,15 @@
             id: "sheetbody:" + wine.name, kind: "sheetbody", kicker: "Wine sheet · body", section: null,
             prompt: "Which of these is a light-bodied wine?", correct: wine.name, pool: mediums
           });
-        } else if (wine.body === "Medium" && lights.length >= 3) {
+        } else if (wine.body === "Medium" && lights.concat(fulls).length >= 3) {
           addQuestion(bank, {
             id: "sheetbody:" + wine.name, kind: "sheetbody", kicker: "Wine sheet · body", section: null,
-            prompt: "Which of these is a medium-bodied wine?", correct: wine.name, pool: lights
+            prompt: "Which of these is a medium-bodied wine?", correct: wine.name, pool: lights.concat(fulls)
+          });
+        } else if (wine.body === "Full" && mediums.length >= 3) {
+          addQuestion(bank, {
+            id: "sheetbody:" + wine.name, kind: "sheetbody", kicker: "Wine sheet · body", section: null,
+            prompt: "Which of these is a full-bodied wine?", correct: wine.name, pool: mediums
           });
         }
       });
@@ -1532,8 +1538,9 @@
     var rows = DATA.wineSheet || [];
     $("sheet-body").innerHTML = rows.map(function (w) {
       var price = "$" + w.priceBottle + " btl" + (w.priceGlass ? " / $" + w.priceGlass + " gl" : "");
-      return "<tr><td><b>" + esc(w.name) + "</b></td><td>" + esc(price) + "</td><td>" + esc(w.body) +
-        "</td><td>" + esc(w.region) + "</td><td>" + esc(w.grapes) + "</td><td>" + esc(w.tastingNote || "") + "</td></tr>";
+      return "<tr><td>" + esc(w.group || "") + "</td><td><b>" + esc(w.name) + "</b></td><td>" + esc(price) +
+        "</td><td>" + esc(w.body) + "</td><td>" + esc(w.region) + "</td><td>" + esc(w.grapes) +
+        "</td><td>" + esc(w.tastingNote || "") + "</td></tr>";
     }).join("");
   }
 
