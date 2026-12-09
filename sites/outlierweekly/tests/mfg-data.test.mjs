@@ -53,6 +53,11 @@ const winePrices = {
 ok("wine prices follow the detail cards",
   Object.entries(winePrices).every(([name, price]) => wine(name) && wine(name).price === price),
   Object.entries(winePrices).filter(([name, price]) => !wine(name) || wine(name).price !== price).map(([n]) => n).join(", "));
+ok("the 2020 Amarone keeps its confirmed $260/$65 price",
+  wine("Corte Bure / Amarone Classico (2020)") &&
+  wine("Corte Bure / Amarone Classico (2020)").price === "$260" &&
+  /\$260 btl \/ \$65 gl/.test(wine("Corte Bure / Amarone Classico (2020)").notes));
+
 ok("the detail-card wines record their region",
   MFG_BEV.filter((b) => b.kind === "wine" && /Region: /.test(b.notes || "")).length >= 22);
 ok("trainer handwritten notes are captured",
