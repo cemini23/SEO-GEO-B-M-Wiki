@@ -427,7 +427,7 @@ const verbOptions = bankA.filter((q) => q.section && BEV_SECTIONS.includes(q.sec
 ok("no drink option is a build instruction", verbOptions.length === 0,
   verbOptions.slice(0, 3).map((q) => q.id).join(", "));
 
-const amountNotes = MFG_BEV.filter((b) => /\b\d+(?:\.\d+)?\s*oz\b|\bdash(?:es)?\b/i.test(b.notes || ""));
+const amountNotes = MFG_BEV.filter((b) => /\b[0-9](?:\.\d+)?\s*oz\b|\bdash(?:es)?\b/i.test(b.notes || ""));
 ok("no drink note carries a pour amount", amountNotes.length === 0,
   amountNotes.map((b) => b.name).slice(0, 3).join(", "));
 

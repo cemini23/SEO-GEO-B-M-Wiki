@@ -43,6 +43,21 @@ ok("Italian Chopped Salad has a one-liner", byName("Italian Chopped Salad").oneL
 ok("Stracciatella drop line is Tiramisu", byName("Stracciatella Tiramisù").dropLine === "Tiramisu");
 ok("Porterhouse drop line says temperature", /SAY TEMPERATURE/i.test(byName("60 Day, 40 oz Porterhouse for 2").dropLine));
 ok("Milano note explains the Tree Nuts split", /Tree Nuts/.test(byName("Milano Cookie – After Dinner Move").notes));
+const wine = (n) => MFG_BEV.find((b) => b.name === n);
+const winePrices = {
+  "Leviathan": "$96",
+  "Contessa Chiara / Barolo": "$95",
+  "Villa Antinori / Peppoli Chianti Classico": "$65",
+  "Bramare / Viña Cobos Malbec": "$90",
+};
+ok("wine prices follow the detail cards",
+  Object.entries(winePrices).every(([name, price]) => wine(name) && wine(name).price === price),
+  Object.entries(winePrices).filter(([name, price]) => !wine(name) || wine(name).price !== price).map(([n]) => n).join(", "));
+ok("the detail-card wines record their region",
+  MFG_BEV.filter((b) => b.kind === "wine" && /Region: /.test(b.notes || "")).length >= 22);
+ok("trainer handwritten notes are captured",
+  MFG_BEV.filter((b) => /Handwritten: /.test(b.notes || "")).length >= 10);
+
 ok("no ingredient string ends with a leaked allergen name",
   !MFG_DISHES.some(d => / Soy$| shallots$/.test(d.ingredients)));
 
