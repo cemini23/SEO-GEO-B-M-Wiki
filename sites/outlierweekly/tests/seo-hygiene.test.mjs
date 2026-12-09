@@ -58,6 +58,7 @@ ok("sitemap only lists outlierweekly URLs", Array.from(sitemap.matchAll(/<loc>([
   .every((match) => match[1].startsWith("https://outlierweekly.com/")));
 ok("llms has no private routes", !privatePattern.test(llms));
 ok("llms lists the Dec 1 letter", llms.includes("three-atlases-one-static-engine"));
+ok("llms lists the Dec 8 letter", llms.includes("world-spice-chili-atlas"));
 ok("llms lists the portfolio", ["flavororigins.com", "youratto.com", "guruwatcher.com", "terroirkit.dev"]
   .every((host) => llms.includes(host)));
 

@@ -32,6 +32,7 @@ Letters live on [outlierweekly.substack.com](https://outlierweekly.substack.com/
 
 Newest, in order:
 
+- [Rethinking Heat, Coumarin, and Color: Inside the World Spice & Chili Atlas](https://outlierweekly.substack.com/p/world-spice-chili-atlas) — 8 December 2026. Hub: [FlavorOrigins](https://outlierweekly.com/flavor-origins/). The deep dive on the World Spice & Chili Atlas: ASTA Method 21.3 heat with the 0.9431 conversion, ISO 3632-1:2025 saffron tiers, and an EFSA coumarin calculator across four cinnamon species. It holds 65 expressions, 35 blends, and 35 milestones.
 - [Three Atlases, One Static Engine: 874 Expressions and Zero Tile Bills](https://outlierweekly.substack.com/p/three-atlases-one-static-engine) — 1 December 2026. Hub: [FlavorOrigins](https://outlierweekly.com/flavor-origins/). The trilogy letter on the spirits, spice, and coffee and tea atlases.
 - [Fifty Years of Cards. Ten Days of Ledger.](https://outlierweekly.substack.com/p/fifty-years-of-cards-ten-days-of) — 11 November 2026. Hub: [Collectibles](https://outlierweekly.com/collectibles/). A father-and-son card collection of 1,068 cards, 614 of which have no price. Why a sold comp is a claim and a grading submission is an option.
 - [Twenty Years of Cost. One Year of Revenue.](https://outlierweekly.substack.com/p/twenty-years-of-cost-one-year-of) — 2 November 2026. Hub: [Anthropic IPO](https://outlierweekly.com/anthropic-ipo/).
@@ -72,4 +73,5 @@ and the Ratel deal has not closed.
 The Voyager letter is not a recommendation to buy or sell Voyager Technologies stock or its convertible notes.
 The atlas letter describes a free historical lookup. Archive names are research leads, not legal or citizenship advice, and the surname tool is a linguistic estimate, not a census.
 The Anthropic IPO letter reads an S-1. It is not a recommendation to buy or sell Anthropic, ANT, or any other security. The valuation figures are reported targets, not a deal price, and the filing may be amended before listing.
+The spice atlas letter describes reference data for heat, coumarin and colour grade. It is not dietary or medical advice, the heat figures are method-dependent, and the region geometry is a labelled country fallback, not a surveyed border.
 The collectibles letter prices one personal card collection. It is not a recommendation to buy, sell, grade, or submit any card. A guide price is not a sold comp.
