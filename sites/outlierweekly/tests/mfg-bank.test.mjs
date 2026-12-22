@@ -409,7 +409,7 @@ ok("the quiz opens on all topics", ui.includes('focus: "ALL"'));
 ok("the score follows the active filter", ui.includes("quizPool().forEach") && ui.includes("inFilter"));
 ok("a stale deck cannot show an out-of-filter question",
   ui.includes("Self-heal a stale deck") && ui.includes("rebuildQuizDeck();\n      q = currentQuestion();"));
-ok("the offline receipt message is specific", ui.includes("offline — retry when connected"));
+ok("the offline receipt message is specific", ui.includes("offline - retry when connected"));
 ok("no Mods row is rendered", !ui.includes("<b>Mods:</b>"));
 
 const deckSync = fs.readFileSync(new URL("../scripts/mfg_deck_sync.py", import.meta.url), "utf8");

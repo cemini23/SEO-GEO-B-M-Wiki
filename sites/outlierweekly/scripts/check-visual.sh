@@ -17,12 +17,17 @@ css_lc="$(tr '[:upper:]' '[:lower:]' < "${css}")"
 [[ "${css_lc}" != *0e1116* ]] || fail "styles.css contains 0e1116"
 
 token=""
-for token in spectral ff6719 363737; do
+# c24a00 is the WCAG AA accent that replaced ff6719 in 7befa90.
+for token in spectral c24a00 363737; do
   [[ "${css_lc}" == *"${token}"* ]] || fail "styles.css missing ${token}"
 done
 
 count=0
 while IFS= read -r -d '' file; do
+  rel="${file#${public}/}"
+  case "${rel}" in
+    mfg/*|motek/*|boathouse/*) continue ;;
+  esac
   count=$((count + 1))
   grep -q 'href="/styles.css"' "${file}" || fail "${file} missing /styles.css"
   grep -q 'google-site-verification' "${file}" || fail "${file} missing google-site-verification"

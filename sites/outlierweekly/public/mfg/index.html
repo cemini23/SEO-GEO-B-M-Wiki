@@ -202,7 +202,7 @@
   </header>
 
   <div id="ack-banner" class="ack-banner" hidden>
-    <div class="ack-head">Menu updated — <span id="ack-version">v2026-11-29</span></div>
+    <div class="ack-head">Menu updated - <span id="ack-version">v2026-11-29</span></div>
     <ul id="ack-changes"></ul>
     <button type="button" id="ack-btn">I reviewed these menu updates</button>
     <p class="ack-note" id="ack-note"></p>
@@ -243,7 +243,7 @@
     <section id="quiz-view" hidden>
       <div class="stats-bar">
         <div class="stat">Question: <strong id="q-progress">1 / 1</strong></div>
-        <div class="stat" title="Score across the current filters">Score (this filter): <strong id="q-score">0 / 0 (—)</strong></div>
+        <div class="stat" title="Score across the current filters">Score (this filter): <strong id="q-score">0 / 0 (-)</strong></div>
         <div class="stat">Streak: <strong id="q-streak">0 🔥</strong></div>
       </div>
       <div class="card">
@@ -252,7 +252,7 @@
         <div class="options" id="q-options"></div>
         <div class="explain" id="q-explain" aria-live="polite"></div>
         <div class="controls">
-          <span class="muted small">Say it in your own words — the packet line is a reference, not a script. <br>Tap an option or press <b>1-4 / A-D</b>. <b>Space / Enter / →</b> next, <b>←</b> previous.</span>
+          <span class="muted small">Say it in your own words - the packet line is a reference, not a script. <br>Tap an option or press <b>1-4 / A-D</b>. <b>Space / Enter / →</b> next, <b>←</b> previous.</span>
           <div style="display:flex;gap:8px;">
             <button type="button" id="prev-btn">← Prev</button>
             <button type="button" id="next-btn" class="active">Next →</button>
@@ -265,7 +265,7 @@
       <div class="card flash-card" id="flash-card" role="button" tabindex="0" aria-label="Flashcard. Activate to flip.">
         <div class="badge" id="fc-section">Section</div>
         <div class="kicker" id="fc-kicker">Flashcard</div>
-        <div class="flash-front" id="fc-front">—</div>
+        <div class="flash-front" id="fc-front">-</div>
         <div class="flash-back" id="fc-back"></div>
         <p class="muted small" style="margin-top:14px;">Tap the card or press <b>Space</b> to flip. <span id="fc-pos">0 of 0 cards</span> · Mastered: <b id="fc-mastered">0</b></p>
       </div>
@@ -372,11 +372,11 @@
         <div class="stats-bar">
           <div class="stat">Time left: <strong id="exam-timer">15:00</strong></div>
           <div class="stat">Answered: <strong id="exam-answered">0 of 30</strong></div>
-          <div class="stat">Role: <strong id="exam-role-label">—</strong></div>
+          <div class="stat">Role: <strong id="exam-role-label">-</strong></div>
         </div>
         <div class="card">
           <div class="kicker" id="exam-kicker">Question</div>
-          <div class="q-text" id="exam-prompt">—</div>
+          <div class="q-text" id="exam-prompt">-</div>
           <div class="options" id="exam-options"></div>
           <div class="controls">
             <span class="muted small">No right-or-wrong feedback until you submit.</span>
@@ -441,7 +441,7 @@
   };
   // Replaced from the loaded data in boot(); kept here so the engine can also be
 // sliced and tested without booting the page.
-  var BEV_SECTIONS = ["Refreshers", "Cocktails", "Sparkling", "Caruso House Cocktails", "Wine — Red", "Wine — White", "Wine — Rose", "Wine — Sparkling", "Beer", "Spirits", "Tea"];
+  var BEV_SECTIONS = ["Refreshers", "Cocktails", "Sparkling", "Caruso House Cocktails", "Wine - Red", "Wine - White", "Wine - Rose", "Wine - Sparkling", "Beer", "Spirits", "Tea"];
 
   var DATA = null;
   var BANK = [];
@@ -775,7 +775,7 @@
 
   // ------------------------------------------------------------- questions
   var STOP_WORDS = { the: true, with: true, and: true, our: true, for: true };
-  var STEP_NOTE = "Checklist, not a fixed order — follow the table's lead.";
+  var STEP_NOTE = "Checklist, not a fixed order - follow the table's lead.";
 
   function contentTokens(text) {
     var folded = String(text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -1448,7 +1448,7 @@
   function stepsRecord(approachName) {
     var approach = DATA.steps.filter(function (a) { return a.approach === approachName; })[0];
     if (!approach) return "";
-    return '<div class="row"><b>' + esc(approach.approach) + " — " + esc(approach.title) + "</b></div>" +
+    return '<div class="row"><b>' + esc(approach.approach) + " - " + esc(approach.title) + "</b></div>" +
       stepsChecklist(approach);
   }
 
@@ -1510,8 +1510,8 @@
       return "<tr>" +
         "<td>" + esc(d.section) + "</td>" +
         '<td><b>' + esc(d.name) + "</b>" + pronPill(d.name) + pronButton(d.name) + "</td>" +
-        "<td>" + (line ? esc(line) : '<span class="muted">—</span>') + "</td>" +
-        "<td>" + (trim(d.dropLine) ? esc(d.dropLine) : '<span class="muted">—</span>') + "</td>" +
+        "<td>" + (line ? esc(line) : '<span class="muted">-</span>') + "</td>" +
+        "<td>" + (trim(d.dropLine) ? esc(d.dropLine) : '<span class="muted">-</span>') + "</td>" +
         "<td>" + chips(d.allergens) + "</td>" +
         "<td>" + flagPills(d) + "</td>" +
         "</tr>";
@@ -1563,7 +1563,7 @@
       if (state.answered[id] === BY_ID[id].correctText) correctCount += 1;
     });
     var total = answeredIds.length;
-    var pct = total ? Math.round((correctCount / total) * 100) + "%" : "—";
+    var pct = total ? Math.round((correctCount / total) * 100) + "%" : "-";
     $("q-score").textContent = correctCount + " / " + total + " (" + pct + ")";
     $("q-streak").textContent = state.streak + " 🔥";
     $("missed-count").textContent = state.missed.length;
@@ -1612,8 +1612,8 @@
           id: "fc:steps:" + approach.approach,
           section: "Steps of Service",
           kicker: approach.approach,
-          front: approach.approach + " — " + approach.title,
-          frontHtml: esc(approach.approach + " — " + approach.title),
+          front: approach.approach + " - " + approach.title,
+          frontHtml: esc(approach.approach + " - " + approach.title),
           back: stepsChecklist(approach)
         });
       });
@@ -1749,7 +1749,7 @@
     } else {
       panel.className = "recite revealed";
       panel.innerHTML = DATA.steps.map(function (approach) {
-        return '<div class="row"><b>' + esc(approach.approach) + " — " + esc(approach.title) + "</b></div>" +
+        return '<div class="row"><b>' + esc(approach.approach) + " - " + esc(approach.title) + "</b></div>" +
           stepsChecklist(approach);
       }).join("");
       grades.hidden = false;
@@ -1818,7 +1818,7 @@
     var ready = examSubmissionAllowed(exam, signed);
     btn.disabled = !ready;
     var note = $("exam-submit-note");
-    if (exam && exam.locked && !signed) note.textContent = "Time expired — sign and submit your exam.";
+    if (exam && exam.locked && !signed) note.textContent = "Time expired - sign and submit your exam.";
     else if (!signed) note.textContent = "Tick the attestation and sign your full name to enable submit.";
     else note.textContent = "";
   }
@@ -2113,7 +2113,7 @@
       '<div class="receipt">' +
       "<h2>" + esc(DATA.config.displayName) + "</h2>" +
       '<p class="muted small" style="margin-top:0;">Test-out exam receipt</p>' +
-      '<div class="verdict ' + (passed ? "pass" : "fail") + '">' + (passed ? "CERTIFIED — FLOOR READY" : "NEEDS REVIEW") + "</div>" +
+      '<div class="verdict ' + (passed ? "pass" : "fail") + '">' + (passed ? "CERTIFIED - FLOOR READY" : "NEEDS REVIEW") + "</div>" +
       "<dl>" +
       "<dt>Staff</dt><dd>" + esc(staffName) + "</dd>" +
       "<dt>Signed</dt><dd>" + esc(receipt.attestationName || "") + "</dd>" +
@@ -2125,7 +2125,7 @@
       "<dt>Timestamp</dt><dd>" + esc(when.toISOString().replace("T", " ").slice(0, 19)) + " UTC</dd>" +
       "<dt>Receipt</dt><dd>" + esc(receipt.id) +
         (receipt.persisted === false
-          ? (receipt.offline ? " (not saved: offline — retry when connected)" : " (not saved: no database)")
+          ? (receipt.offline ? " (not saved: offline - retry when connected)" : " (not saved: no database)")
           : "") + "</dd>" +
       "</dl>" +
       "<h3>Category breakdown</h3>" +
@@ -2584,7 +2584,7 @@
     DATA = data;
     DATA.wineSheet = data.wineSheet || [];
     BEV_SECTIONS = (data.bevSections || []).slice();
-    document.title = data.config.displayName + " — " + data.config.subtitle;
+    document.title = data.config.displayName + " - " + data.config.subtitle;
     $("hdr-sub").textContent = data.config.subtitle;
     $("hdr-name").textContent = data.config.displayName;
 

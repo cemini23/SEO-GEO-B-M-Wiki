@@ -1,6 +1,6 @@
 // Crawl hygiene, JSON-LD, and Markdown negotiation checks.
 // Run: node --test tests/*.test.mjs
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import worker from "../src/index.js";
@@ -67,7 +67,7 @@ for (const type of ["Article", "Person", "Organization", "BreadcrumbList"]) {
   ok(`flavor hub JSON-LD has ${type}`, flavorHub.includes(`"@type": "${type}"`));
 }
 ok("flavor hub has datePublished", flavorHub.includes('"datePublished": "2026-12-01"'));
-ok("flavor hub has dateModified", flavorHub.includes('"dateModified": "2026-12-02"'));
+ok("flavor hub has dateModified", flavorHub.includes('"dateModified": "2026-12-22"'));
 ok("flavor hub shows Updated", flavorHub.includes('class="muted updated"'));
 ok("spcx shows Updated", spcx.includes('class="muted updated"'));
 ok("flavor hub has key takeaways", flavorHub.includes('class="takeaways"'));
@@ -102,8 +102,11 @@ ok("home links the Apple touch icon", home.includes('<link rel="apple-touch-icon
 const hubLinks = home.match(/<a\b[^>]*>hub<\/a>/g) || [];
 ok("home has hub links", hubLinks.length > 0, hubLinks.length);
 ok("home gives every hub link a name", hubLinks.every((tag) => tag.includes("aria-label=")));
-const hereLinks = home.match(/<a\b[^>]*>here<\/a>/g) || [];
-ok("home gives the here link a name", hereLinks.length > 0 && hereLinks.every((tag) => tag.includes("aria-label=")));
+const hereLinks = home.match(/<a\b[^>]*>\s*here\s*<\/a>/gi) || [];
+ok("home has no generic here link", hereLinks.length === 0, hereLinks.length);
+ok("home has zero em-dashes", !home.includes("\u2014"));
+ok("flavor hub has zero em-dashes", !flavorHub.includes("\u2014"));
+ok("llms.txt has zero em-dashes", !llms.includes("\u2014"));
 
 // --- 4. Markdown negotiation on public routes ------------------------------
 const mdRes = await call("/flavor-origins/", { headers: { Accept: "text/markdown" } });
@@ -148,6 +151,22 @@ try {
 } finally {
   globalThis.fetch = realFetch;
 }
+
+// --- 7. zero em-dashes across emitted assets and worker source -----------
+const emDashFiles = [];
+const scanEmDash = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) {
+      scanEmDash(full);
+    } else if (/\.(html|txt|xml|json|js|css)$/.test(name) && readFileSync(full, "utf8").includes("\u2014")) {
+      emDashFiles.push(full);
+    }
+  }
+};
+scanEmDash(publicDir);
+scanEmDash(join(root, "../src"));
+ok("site emits zero em-dashes", emDashFiles.length === 0, emDashFiles.join(", "));
 
 if (fail) {
   console.log(`\n${fail} failed`);

@@ -7,7 +7,7 @@
 <meta name="googlebot" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="same-origin">
 <meta name="theme-color" content="#0f172a">
-<title>Ristorante Caruso — Trainer Readiness Dashboard</title>
+<title>Ristorante Caruso - Trainer Readiness Dashboard</title>
 <style>
   :root {
     --bg: #0f172a; --card: #1e293b; --border: #334155;
@@ -138,7 +138,7 @@
   <header>
     <div>
       <p class="eyebrow">Trainer access</p>
-      <h1>Ristorante Caruso — Trainer Readiness Dashboard <span class="ver-tag" id="menu-version">v—</span></h1>
+      <h1>Ristorante Caruso - Trainer Readiness Dashboard <span class="ver-tag" id="menu-version">v-</span></h1>
       <p class="muted small" id="generated">Loading…</p>
     </div>
     <div class="actions">
@@ -369,13 +369,13 @@
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
-  function roleLabel(role) { return ROLE_LABELS[role] || role || "—"; }
+  function roleLabel(role) { return ROLE_LABELS[role] || role || "-"; }
   function dateText(epoch) {
-    if (!epoch) return "—";
+    if (!epoch) return "-";
     var d = new Date(epoch * 1000);
     return d.toISOString().slice(0, 10);
   }
-  function pctText(value) { return value === null || value === undefined ? "—" : value + "%"; }
+  function pctText(value) { return value === null || value === undefined ? "-" : value + "%"; }
 
   function showLocked() {
     $("view-readiness").hidden = true;
@@ -425,7 +425,7 @@
   function blindLine(item) {
     var name = item.dish_name || item.question_id;
     var allergen = item.is_allergen ? " · ALLERGEN" : "";
-    return name + " — " + item.miss_rate_pct + "% missed (" + item.attempts + " tries)" + allergen;
+    return name + " - " + item.miss_rate_pct + "% missed (" + item.attempts + " tries)" + allergen;
   }
 
   function renderBlindSpots() {
@@ -500,7 +500,7 @@
     $("staff-body").innerHTML = rows.map(function (s) {
       var allergen = s.allergenPct;
       var allergenCell = allergen === null
-        ? '<span class="muted">—</span>'
+        ? '<span class="muted">-</span>'
         : '<span class="' + (allergen < 100 ? "bad" : "ok") + '">' + allergen + "%</span>";
       var examCell = s.latestExamPassed === null
         ? '<span class="muted">Not taken</span>'

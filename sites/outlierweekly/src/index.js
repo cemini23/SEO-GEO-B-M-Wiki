@@ -87,7 +87,7 @@ function isUnlistedPath(pathname) {
 }
 
 // ---------------------------------------------------------------------------
-// /mfg — password-gated training exam. Not in UNLISTED_PREFIXES on purpose:
+// /mfg - password-gated training exam. Not in UNLISTED_PREFIXES on purpose:
 // it needs its own auth branch, and it is never added to robots.txt or the
 // sitemap. The dataset lives in src/mfg-data.js and never reaches public/, so
 // the payload cannot be fetched without a valid session cookie.
@@ -804,7 +804,7 @@ function mfgAdminLoginPage(errorCode) {
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="googlebot" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="same-origin">
-<title>${name} — Trainer Access</title>
+<title>${name} - Trainer Access</title>
 <style>
   :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --accent:#eab308; --red:#ef4444; }
   * { box-sizing:border-box; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color:transparent; }
@@ -1240,7 +1240,7 @@ function mfgLoginPage(errorCode) {
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="googlebot" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="same-origin">
-<title>${name} — Study Access</title>
+<title>${name} - Study Access</title>
 <style>
   :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --accent:#eab308; --red:#ef4444; }
   * { box-sizing:border-box; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color:transparent; }
