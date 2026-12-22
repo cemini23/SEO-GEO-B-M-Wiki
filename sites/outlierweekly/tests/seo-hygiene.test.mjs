@@ -138,6 +138,18 @@ for (const file of geoPages) {
   ok(`${label} rss link`, markup.includes('type="application/rss+xml"'));
   ok(`${label} complete Organization`, org["@id"] === "https://outlierweekly.com/#organization" && !!org.name && !!org.url && !!org.logo && Array.isArray(org.sameAs) && org.sameAs.length >= 4);
   ok(`${label} typed Person author`, person.name === "Claudio Barone" && !!person.jobTitle && !!person.description && !!person.url && Array.isArray(person.sameAs) && person.sameAs.length >= 2);
+  const decode = (s) => s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'");
+  const strip = (s) => decode(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  const h1 = strip((markup.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] || "");
+  const metaDesc = decode((markup.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "");
+  const bodyHtml = (markup.match(/<body[^>]*>([\s\S]*?)<\/body>/i) || [])[1] || markup;
+  const visible = strip(bodyHtml.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " "));
+  const webpage = graph.find((n) => n["@type"] === "WebPage") || {};
+  const article = graph.find((n) => ["Article", "NewsArticle", "BlogPosting"].includes(n["@type"]));
+  ok(`${label} WebPage.name matches visible H1`, !!h1 && webpage.name === h1);
+  ok(`${label} Article.headline matches visible H1`, !article || article.headline === h1);
+  ok(`${label} WebPage.description matches meta description`, !webpage.description || webpage.description === metaDesc);
+  ok(`${label} Person values visible`, visible.includes("Claudio Barone") && visible.includes(person.description));
 }
 ok("llms.txt has one H1", (llms.match(/^#\s+/gm) || []).length === 1);
 ok("llms.txt has a blockquote summary", /^>\s+\S/m.test(llms));
