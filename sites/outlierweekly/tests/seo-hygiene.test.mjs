@@ -113,6 +113,9 @@ const hubFlavorLinks = rootLinkTexts(flavorHub);
 ok("home portfolio uses exact Flavor Origins anchor", homeFlavorLinks.includes("Flavor Origins"));
 ok("flavor hub portfolio uses exact Flavor Origins anchor", hubFlavorLinks.includes("Flavor Origins"));
 ok("flavor hub root links keep distinct anchor text", new Set(hubFlavorLinks.map((t) => t.toLowerCase())).size === hubFlavorLinks.length, hubFlavorLinks.join(" | "));
+ok("flavor hub portfolio labels Atto and GuruWatcher distinctly",
+  flavorHub.includes('<a href="https://youratto.com/">Atto paperwork tool</a>') &&
+  flavorHub.includes('<a href="https://guruwatcher.com/">GuruWatcher Discord alerts</a>'));
 ok("llms.txt portfolio uses exact Flavor Origins anchor", llms.includes("- [Flavor Origins](https://flavororigins.com/):"));
 ok("home has zero em-dashes", !home.includes("\u2014"));
 ok("flavor hub has zero em-dashes", !flavorHub.includes("\u2014"));
