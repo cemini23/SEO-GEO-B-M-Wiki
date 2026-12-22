@@ -27,6 +27,7 @@ Last updated: 2026-12-22
 
 Letters live on [outlierweekly.substack.com](https://outlierweekly.substack.com/), which is canonical. The [RSS feed](https://outlierweekly.substack.com/feed) carries every issue. Newest first.
 
+- [Two Plants, Two Biochemistries, One Open Map: Inside the World Coffee & Tea Atlas](https://outlierweekly.substack.com/p/world-coffee-tea-atlas): 15 December 2026. Hub: https://outlierweekly.com/flavor-origins/. The deep dive on the World Coffee & Tea Atlas.
 - [Rethinking Heat, Coumarin, and Color: Inside the World Spice & Chili Atlas](https://outlierweekly.substack.com/p/world-spice-chili-atlas): 8 December 2026. Hub: https://outlierweekly.com/flavor-origins/. The deep dive on the World Spice & Chili Atlas: ASTA Method 21.3 heat with the 0.9431 conversion, ISO 3632-1:2025 saffron tiers, and an EFSA coumarin calculator across four cinnamon species. It holds 115 expressions, 35 blends, and 35 milestones.
 - [Three Atlases, One Static Engine: 874 Expressions and Zero Tile Bills](https://outlierweekly.substack.com/p/three-atlases-one-static-engine): 1 December 2026. Hub: https://outlierweekly.com/flavor-origins/. The trilogy letter on the spirits, spice, and coffee and tea atlases.
 - [Fifty Years of Cards. Ten Days of Ledger.](https://outlierweekly.substack.com/p/fifty-years-of-cards-ten-days-of): 11 November 2026. Hub: https://outlierweekly.com/collectibles/. A father-and-son card collection of 1,068 cards, 614 of which have no price. Why a sold comp is a claim and a grading submission is an option.
@@ -45,7 +46,7 @@ Letters live on [outlierweekly.substack.com](https://outlierweekly.substack.com/
 
 ## Portfolio
 
-- [FlavorOrigins](https://flavororigins.com/): open atlases for spirits, spice, coffee and tea, and wine.
+- [Flavor Origins](https://flavororigins.com/): open atlases for spirits, spice, coffee and tea, and wine.
 - [Atto](https://youratto.com/): Italian civil-record paperwork.
 - [GuruWatcher](https://guruwatcher.com/): newsletter levels to Discord, alert-only.
 - [TerroirKit](https://terroirkit.dev/): the MIT-licensed atlas engine.

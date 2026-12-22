@@ -59,6 +59,7 @@ ok("sitemap only lists outlierweekly URLs", Array.from(sitemap.matchAll(/<loc>([
 ok("llms has no private routes", !privatePattern.test(llms));
 ok("llms lists the Dec 1 letter", llms.includes("three-atlases-one-static-engine"));
 ok("llms lists the Dec 8 letter", llms.includes("world-spice-chili-atlas"));
+ok("llms lists the Dec 15 letter", llms.includes("world-coffee-tea-atlas"));
 ok("llms lists the portfolio", ["flavororigins.com", "youratto.com", "guruwatcher.com", "terroirkit.dev"]
   .every((host) => llms.includes(host)));
 
@@ -104,6 +105,15 @@ ok("home has hub links", hubLinks.length > 0, hubLinks.length);
 ok("home gives every hub link a name", hubLinks.every((tag) => tag.includes("aria-label=")));
 const hereLinks = home.match(/<a\b[^>]*>\s*here\s*<\/a>/gi) || [];
 ok("home has no generic here link", hereLinks.length === 0, hereLinks.length);
+const rootLinkTexts = (markup) => Array.from(
+  markup.matchAll(/<a\b[^>]*href="https:\/\/flavororigins\.com\/"[^>]*>([\s\S]*?)<\/a>/g)
+).map((m) => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+const homeFlavorLinks = rootLinkTexts(home);
+const hubFlavorLinks = rootLinkTexts(flavorHub);
+ok("home portfolio uses exact Flavor Origins anchor", homeFlavorLinks.includes("Flavor Origins"));
+ok("flavor hub portfolio uses exact Flavor Origins anchor", hubFlavorLinks.includes("Flavor Origins"));
+ok("flavor hub root links keep distinct anchor text", new Set(hubFlavorLinks.map((t) => t.toLowerCase())).size === hubFlavorLinks.length, hubFlavorLinks.join(" | "));
+ok("llms.txt portfolio uses exact Flavor Origins anchor", llms.includes("- [Flavor Origins](https://flavororigins.com/):"));
 ok("home has zero em-dashes", !home.includes("\u2014"));
 ok("flavor hub has zero em-dashes", !flavorHub.includes("\u2014"));
 ok("llms.txt has zero em-dashes", !llms.includes("\u2014"));
