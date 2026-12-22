@@ -108,6 +108,42 @@ ok("home has zero em-dashes", !home.includes("\u2014"));
 ok("flavor hub has zero em-dashes", !flavorHub.includes("\u2014"));
 ok("llms.txt has zero em-dashes", !llms.includes("\u2014"));
 
+// --- 3d. GEO metadata, authorship, freshness and schema parity ------------
+const geoPages = [];
+const walkHtml = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) {
+      if (!/^(mfg|motek|boathouse)$/.test(name)) walkHtml(full);
+    } else if (name.endsWith(".html") && name !== "404.html") {
+      geoPages.push(full);
+    }
+  }
+};
+walkHtml(publicDir);
+ok("GEO scans 16 public pages", geoPages.length === 16, geoPages.length);
+for (const file of geoPages) {
+  const label = file.slice(publicDir.length + 1);
+  const markup = readFileSync(file, "utf8");
+  const rawLd = (markup.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/) || [])[1];
+  let graph = [];
+  try { graph = JSON.parse(rawLd)["@graph"] || []; } catch { graph = []; }
+  const org = graph.find((n) => n["@type"] === "Organization") || {};
+  const person = graph.find((n) => n["@type"] === "Person") || {};
+  const card = (markup.match(/property="og:image" content="https:\/\/outlierweekly\.com\/([^"]+)"/) || [])[1];
+  ok(`${label} author meta`, markup.includes('<meta name="author" content="Claudio Barone">'));
+  ok(`${label} freshness metas`, markup.includes('property="article:published_time"') && markup.includes('property="article:modified_time" content="2026-12-22"'));
+  ok(`${label} social card tags`, markup.includes('property="og:image:width" content="1200"') && markup.includes('property="og:image:height" content="630"') && markup.includes('name="twitter:card" content="summary_large_image"') && markup.includes('name="twitter:image:alt"'));
+  ok(`${label} card image exists`, !!card && statSync(join(publicDir, card)).size > 10000);
+  ok(`${label} rss link`, markup.includes('type="application/rss+xml"'));
+  ok(`${label} complete Organization`, org["@id"] === "https://outlierweekly.com/#organization" && !!org.name && !!org.url && !!org.logo && Array.isArray(org.sameAs) && org.sameAs.length >= 4);
+  ok(`${label} typed Person author`, person.name === "Claudio Barone" && !!person.jobTitle && !!person.description && !!person.url && Array.isArray(person.sameAs) && person.sameAs.length >= 2);
+}
+ok("llms.txt has one H1", (llms.match(/^#\s+/gm) || []).length === 1);
+ok("llms.txt has a blockquote summary", /^>\s+\S/m.test(llms));
+ok("llms.txt has the freshness date", llms.includes("Last updated: 2026-12-22"));
+ok("llms.txt has structured sections", ["## Owned pages", "## Letters", "## Portfolio", "## Claim fence"].every((h) => llms.includes(h)));
+
 // --- 4. Markdown negotiation on public routes ------------------------------
 const mdRes = await call("/flavor-origins/", { headers: { Accept: "text/markdown" } });
 const mdBody = await mdRes.text();

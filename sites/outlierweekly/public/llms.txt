@@ -1,77 +1,55 @@
 # Outlier Weekly
 
-Outlier Weekly is Cemini23's weekly letter on investing and AI. One subject
-per issue. The desk also writes operator notes on Atto paperwork and
-GuruWatcher Discord alerts. Early issues priced rare-event markets on
-Polymarket and Kalshi. This domain hosts the owned hub pages; the letters
-themselves live on Substack.
+> Outlier Weekly is Cemini23's weekly letter on investing and AI. One subject per issue, the numbers in the open, one conclusion. This file indexes the owned hub pages on outlierweekly.com. The letters themselves live on Substack.
+
+Last updated: 2026-12-22
 
 ## Owned pages
 
-- [Home](https://outlierweekly.com/)
-- [About](https://outlierweekly.com/about/)
-- [Methodology](https://outlierweekly.com/methodology/)
-- [Atto](https://outlierweekly.com/atto/)
-- [Historical Atlas](https://outlierweekly.com/atlas/)
-- [GuruWatcher](https://outlierweekly.com/guruwatcher/)
-- [SPCX / Anthropic](https://outlierweekly.com/spcx-anthropic/)
-- [Parlay](https://outlierweekly.com/parlay/)
-- [Tanbreez](https://outlierweekly.com/tanbreez/)
-- [Tungsten](https://outlierweekly.com/tungsten/)
-- [Voyager](https://outlierweekly.com/voyager/)
-- [Rearmament](https://outlierweekly.com/rearmament/)
-- [Swarmer](https://outlierweekly.com/swarmer/)
-- [Anthropic IPO](https://outlierweekly.com/anthropic-ipo/)
-- [Collectibles](https://outlierweekly.com/collectibles/)
-- [FlavorOrigins](https://outlierweekly.com/flavor-origins/)
+- [Home](https://outlierweekly.com/): the letter desk, recent letters, and the portfolio.
+- [About](https://outlierweekly.com/about/): who writes the letter, what it covers, and what it is not.
+- [Methodology](https://outlierweekly.com/methodology/): how an issue is built, and the May 2026 three-formula system.
+- [Atto](https://outlierweekly.com/atto/): the letter on Italian civil-record paperwork and the Atto desktop kit.
+- [Historical Atlas](https://outlierweekly.com/atlas/): 9,869 Italian places from 1796 to 2026.
+- [GuruWatcher](https://outlierweekly.com/guruwatcher/): newsletter price levels to Discord, alert-only.
+- [SPCX / Anthropic](https://outlierweekly.com/spcx-anthropic/): the relative-value letter on listed SPCX and unlisted Anthropic.
+- [Parlay](https://outlierweekly.com/parlay/): the parlay price on the submit screen.
+- [Tanbreez](https://outlierweekly.com/tanbreez/): the Greenland license and the mine as an option.
+- [Tungsten](https://outlierweekly.com/tungsten/): the choke is ammonium paratungstate, not the mine.
+- [Voyager](https://outlierweekly.com/voyager/): the profit does not cover the paper.
+- [Rearmament](https://outlierweekly.com/rearmament/): the FY2027 defense request and eight sub-tier names.
+- [Swarmer](https://outlierweekly.com/swarmer/): how a drone-software company makes its revenue.
+- [Anthropic IPO](https://outlierweekly.com/anthropic-ipo/): twenty years of cost, one year of revenue.
+- [Collectibles](https://outlierweekly.com/collectibles/): pricing a father-and-son card collection.
+- [FlavorOrigins](https://outlierweekly.com/flavor-origins/): the editorial build log for the FlavorOrigins atlases.
 
 ## Letters
 
-Letters live on [outlierweekly.substack.com](https://outlierweekly.substack.com/) (canonical).
-[RSS feed](https://outlierweekly.substack.com/feed).
+Letters live on [outlierweekly.substack.com](https://outlierweekly.substack.com/), which is canonical. The [RSS feed](https://outlierweekly.substack.com/feed) carries every issue. Newest first.
 
-Newest, in order:
-
-- [Rethinking Heat, Coumarin, and Color: Inside the World Spice & Chili Atlas](https://outlierweekly.substack.com/p/world-spice-chili-atlas) - 8 December 2026. Hub: [FlavorOrigins](https://outlierweekly.com/flavor-origins/). The deep dive on the World Spice & Chili Atlas: ASTA Method 21.3 heat with the 0.9431 conversion, ISO 3632-1:2025 saffron tiers, and an EFSA coumarin calculator across four cinnamon species. It holds 115 expressions, 35 blends, and 35 milestones.
-- [Three Atlases, One Static Engine: 874 Expressions and Zero Tile Bills](https://outlierweekly.substack.com/p/three-atlases-one-static-engine) - 1 December 2026. Hub: [FlavorOrigins](https://outlierweekly.com/flavor-origins/). The trilogy letter on the spirits, spice, and coffee and tea atlases.
-- [Fifty Years of Cards. Ten Days of Ledger.](https://outlierweekly.substack.com/p/fifty-years-of-cards-ten-days-of) - 11 November 2026. Hub: [Collectibles](https://outlierweekly.com/collectibles/). A father-and-son card collection of 1,068 cards, 614 of which have no price. Why a sold comp is a claim and a grading submission is an option.
-- [Twenty Years of Cost. One Year of Revenue.](https://outlierweekly.substack.com/p/twenty-years-of-cost-one-year-of) - 2 November 2026. Hub: [Anthropic IPO](https://outlierweekly.com/anthropic-ipo/).
-- [The Town Changed Its Name. The Map Should Not Guess.](https://outlierweekly.substack.com/p/the-town-changed-its-name-the-map) - 26 October 2026. Hub: [Historical Atlas](https://outlierweekly.com/atlas/).
-- [How a $205 Million Drone Stock Makes Its Revenue](https://outlierweekly.substack.com/p/how-a-205-million-drone-stock-makes) - 12 October 2026. Hub: [Swarmer](https://outlierweekly.com/swarmer/).
-- [War Is Coming. Here Is How to Profit.](https://outlierweekly.substack.com/p/war-is-coming-here-is-how-to-profit) - 8 October 2026. Hub: [Rearmament](https://outlierweekly.com/rearmament/).
-- [The Profit Does Not Cover the Paper](https://outlierweekly.substack.com/p/the-profit-does-not-cover-the-paper) - 28 September 2026. Hub: [Voyager](https://outlierweekly.com/voyager/).
-- [The Parlay Is the Price on the Submit Screen.](https://outlierweekly.substack.com/p/the-parlay-is-the-price-on-the-submit) - 21 September 2026. Hub: [Parlay](https://outlierweekly.com/parlay/).
-- [The Greenland license is real. The mine is still an option.](https://outlierweekly.substack.com/p/the-greenland-license-is-real-the) - 14 September 2026. Hub: [Tanbreez](https://outlierweekly.com/tanbreez/).
-- [The war is a metals furnace. Tungsten is the one that does not grow back fast.](https://outlierweekly.substack.com/p/the-war-is-a-metals-furnace-tungsten) - 7 September 2026. Hub: [Tungsten](https://outlierweekly.com/tungsten/).
-- [The Netflix look gave GTA 6 a phone. It did not give it a cashout.](https://outlierweekly.substack.com/p/the-netflix-look-gave-gta-6-a-phone) - 31 August 2026.
-- [The Short Is Not the Perp. It Is the Listing.](https://outlierweekly.substack.com/p/the-short-is-not-the-perp-it-is-the) - 24 August 2026. Hub: [SPCX / Anthropic](https://outlierweekly.com/spcx-anthropic/).
-- [The Hard Part Was Never Caring About Italy. It Was the Paperwork.](https://outlierweekly.substack.com/p/the-hard-part-was-never-caring-about) - 11 August 2026. Hub: [Atto](https://outlierweekly.com/atto/).
-- [Discord Only Fires When the Newsletter Level Is Real](https://outlierweekly.substack.com/p/discord-only-fires-when-the-newsletter) - 28 July 2026. Hub: [GuruWatcher](https://outlierweekly.com/guruwatcher/).
+- [Rethinking Heat, Coumarin, and Color: Inside the World Spice & Chili Atlas](https://outlierweekly.substack.com/p/world-spice-chili-atlas): 8 December 2026. Hub: https://outlierweekly.com/flavor-origins/. The deep dive on the World Spice & Chili Atlas: ASTA Method 21.3 heat with the 0.9431 conversion, ISO 3632-1:2025 saffron tiers, and an EFSA coumarin calculator across four cinnamon species. It holds 115 expressions, 35 blends, and 35 milestones.
+- [Three Atlases, One Static Engine: 874 Expressions and Zero Tile Bills](https://outlierweekly.substack.com/p/three-atlases-one-static-engine): 1 December 2026. Hub: https://outlierweekly.com/flavor-origins/. The trilogy letter on the spirits, spice, and coffee and tea atlases.
+- [Fifty Years of Cards. Ten Days of Ledger.](https://outlierweekly.substack.com/p/fifty-years-of-cards-ten-days-of): 11 November 2026. Hub: https://outlierweekly.com/collectibles/. A father-and-son card collection of 1,068 cards, 614 of which have no price. Why a sold comp is a claim and a grading submission is an option.
+- [Twenty Years of Cost. One Year of Revenue.](https://outlierweekly.substack.com/p/twenty-years-of-cost-one-year-of): 2 November 2026. Hub: https://outlierweekly.com/anthropic-ipo/. An S-1 read on Anthropic: compute commitments, contracted revenue, and the gap between them.
+- [The Town Changed Its Name. The Map Should Not Guess.](https://outlierweekly.substack.com/p/the-town-changed-its-name-the-map): 26 October 2026. Hub: https://outlierweekly.com/atlas/. The free historical atlas of 9,869 Italian places and the tools around it.
+- [How a $205 Million Drone Stock Makes Its Revenue](https://outlierweekly.substack.com/p/how-a-205-million-drone-stock-makes): 12 October 2026. Hub: https://outlierweekly.com/swarmer/. One company's revenue mechanics, not a ticker recommendation.
+- [War Is Coming. Here Is How to Profit.](https://outlierweekly.substack.com/p/war-is-coming-here-is-how-to-profit): 8 October 2026. Hub: https://outlierweekly.com/rearmament/. The budget, the empty stockpile, and eight sub-tier names.
+- [The Profit Does Not Cover the Paper](https://outlierweekly.substack.com/p/the-profit-does-not-cover-the-paper): 28 September 2026. Hub: https://outlierweekly.com/voyager/. Voyager Technologies: gross profit against operating loss.
+- [The Parlay Is the Price on the Submit Screen.](https://outlierweekly.substack.com/p/the-parlay-is-the-price-on-the-submit): 21 September 2026. Hub: https://outlierweekly.com/parlay/. The displayed American price, one graded Sunday, not an edge.
+- [The Greenland license is real. The mine is still an option.](https://outlierweekly.substack.com/p/the-greenland-license-is-real-the): 14 September 2026. Hub: https://outlierweekly.com/tanbreez/. Critical Metals and Tanbreez: a license, not a built mine.
+- [The war is a metals furnace. Tungsten is the one that does not grow back fast.](https://outlierweekly.substack.com/p/the-war-is-a-metals-furnace-tungsten): 7 September 2026. Hub: https://outlierweekly.com/tungsten/. The choke is ammonium paratungstate, not the mine.
+- [The Netflix look gave GTA 6 a phone. It did not give it a cashout.](https://outlierweekly.substack.com/p/the-netflix-look-gave-gta-6-a-phone): 31 August 2026.
+- [The Short Is Not the Perp. It Is the Listing.](https://outlierweekly.substack.com/p/the-short-is-not-the-perp-it-is-the): 24 August 2026. Hub: https://outlierweekly.com/spcx-anthropic/. SpaceX versus Anthropic, and why the short is the listing.
+- [The Hard Part Was Never Caring About Italy. It Was the Paperwork.](https://outlierweekly.substack.com/p/the-hard-part-was-never-caring-about): 11 August 2026. Hub: https://outlierweekly.com/atto/. The first-person record behind the Atto kit.
+- [Discord Only Fires When the Newsletter Level Is Real](https://outlierweekly.substack.com/p/discord-only-fires-when-the-newsletter): 28 July 2026. Hub: https://outlierweekly.com/guruwatcher/. Newsletter levels to Discord, alert-only.
 
 ## Portfolio
 
 - [FlavorOrigins](https://flavororigins.com/): open atlases for spirits, spice, coffee and tea, and wine.
-- [Atto](https://youratto.com/) - Italian civil-record paperwork.
-- [GuruWatcher](https://guruwatcher.com/) - newsletter levels to Discord, alert-only.
-- [TerroirKit](https://terroirkit.dev/) - the MIT-licensed atlas engine.
+- [Atto](https://youratto.com/): Italian civil-record paperwork.
+- [GuruWatcher](https://guruwatcher.com/): newsletter levels to Discord, alert-only.
+- [TerroirKit](https://terroirkit.dev/): the MIT-licensed atlas engine.
 
 ## Claim fence
 
-Not financial advice. Not affiliated with Outlier AI, Outlier.com, or
-Outlier.org. Atto is not a law firm and does not decide eligibility.
-GuruWatcher is alert-only and never places orders.
-SPCX / Anthropic is research commentary, not a recommendation to buy
-or sell SpaceX, Tesla, or Anthropic paper.
-The parlay letter is one graded Sunday, not an edge and not a wager.
-Tanbreez and tungsten letters are not ticker recommendations.
-The rearmament letter names eight companies as the place the growth sits.
-It is not a recommendation to buy or sell any of them, and the FY2027
-figures are a budget request, not an appropriation.
-The Swarmer letter explains one company's revenue mechanics. It is not
-a recommendation to buy or sell Swarmer (NASDAQ: SWMR) or Ratel Robotics,
-and the Ratel deal has not closed.
-The Voyager letter is not a recommendation to buy or sell Voyager Technologies stock or its convertible notes.
-The atlas letter describes a free historical lookup. Archive names are research leads, not legal or citizenship advice, and the surname tool is a linguistic estimate, not a census.
-The Anthropic IPO letter reads an S-1. It is not a recommendation to buy or sell Anthropic, ANT, or any other security. The valuation figures are reported targets, not a deal price, and the filing may be amended before listing.
-The spice atlas letter describes reference data for heat, coumarin and colour grade. It is not dietary or medical advice, the heat figures are method-dependent, and the region geometry is a labelled country fallback, not a surveyed border.
-The collectibles letter prices one personal card collection. It is not a recommendation to buy, sell, grade, or submit any card. A guide price is not a sold comp.
+Not financial advice. Not affiliated with Outlier AI, Outlier.com, or Outlier.org. Atto is not a law firm and does not decide eligibility. GuruWatcher is alert-only and never places orders. SPCX / Anthropic is research commentary, not a recommendation to buy or sell SpaceX, Tesla, or Anthropic paper. The parlay letter is one graded Sunday, not an edge and not a wager. Tanbreez and tungsten letters are not ticker recommendations. The rearmament letter names eight companies as the place the growth sits. It is not a recommendation to buy or sell any of them, and the FY2027 figures are a budget request, not an appropriation. The Swarmer letter explains one company's revenue mechanics. It is not a recommendation to buy or sell Swarmer (NASDAQ: SWMR) or Ratel Robotics, and the Ratel deal has not closed. The Voyager letter is not a recommendation to buy or sell Voyager Technologies stock or its convertible notes. The atlas letter describes a free historical lookup. Archive names are research leads, not legal or citizenship advice, and the surname tool is a linguistic estimate, not a census. The Anthropic IPO letter reads an S-1. It is not a recommendation to buy or sell Anthropic, ANT, or any other security. The valuation figures are reported targets, not a deal price, and the filing may be amended before listing. The spice atlas letter describes reference data for heat, coumarin and colour grade. It is not dietary or medical advice, the heat figures are method-dependent, and the region geometry is a labelled country fallback, not a surveyed border. The collectibles letter prices one personal card collection. It is not a recommendation to buy, sell, grade, or submit any card. A guide price is not a sold comp.
