@@ -10,7 +10,7 @@ Last updated: 2026-12-22
 - [About](https://outlierweekly.com/about/): who writes the letter, what it covers, and what it is not.
 - [Methodology](https://outlierweekly.com/methodology/): how an issue is built, and the May 2026 three-formula system.
 - [Atto](https://outlierweekly.com/atto/): the letter on Italian civil-record paperwork and the Atto desktop kit.
-- [Historical Atlas](https://outlierweekly.com/atlas/): 9,869 Italian places from 1796 to 2026.
+- [Historical Atlas](https://outlierweekly.com/atlas/): 9,869 Italian places on the live atlas, 1563 to 2026. The 26 Oct 2026 letter covers the 1796 to 2026 dataset.
 - [GuruWatcher](https://outlierweekly.com/guruwatcher/): newsletter price levels to Discord, alert-only.
 - [SPCX / Anthropic](https://outlierweekly.com/spcx-anthropic/): the relative-value letter on listed SPCX and unlisted Anthropic.
 - [Parlay](https://outlierweekly.com/parlay/): the parlay price on the submit screen.

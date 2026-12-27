@@ -3,7 +3,9 @@ title: Outlier Weekly SEO and GEO action pack (2026-11)
 type: brief
 maturity: draft
 updated: 2026-11-23
-related: []
+related:
+  - OPERATOR-LEFTOVERS.md
+  - README.md
 ---
 
 # Outlier Weekly SEO and GEO action pack (2026-11)
@@ -48,9 +50,9 @@ Three owned pages carry a description over the 155 character budget, so the sear
 | `/spcx-anthropic/` | Description is 180 characters, over budget [Source: outlierweekly.com page metadata, fetched 2026-11-23] | SPCX and Anthropic: The Short Thesis | The relative-value letter on listed SPCX and unlisted Anthropic: two names near the same number, and why the short is the listing. (130) |
 | `/anthropic-ipo/` | Description is 241 characters, over budget [Source: outlierweekly.com page metadata, fetched 2026-11-23] | Anthropic IPO: Twenty Years of Cost | Anthropic's S-1: 265.6 billion of compute commitments against 10.8 billion of revenue under contract, and the gap between them. (127) |
 
-After each edit, confirm the rendered `<title>` is at most 60 characters and the meta description at most 155. The three fixes above measure 41, 36, and 35 characters for titles and 137, 130, and 127 for descriptions. The current `/anthropic-ipo/` title is 58 characters including the brand suffix; the proposal drops the suffix and keeps the keyword.
+After each edit, confirm the rendered `<title>` is at most 60 characters and the meta description at most 155. The three fixes above measure 41, 36, and 35 characters for titles and 137, 130, and 127 for descriptions. The previous `/anthropic-ipo/` title was 58 characters including the brand suffix; the proposal drops the suffix and keeps the keyword [Source: sites/outlierweekly/public/anthropic-ipo/index.html before commit ca3bcaf].
 
-Status: applied on 2026-11-23. The Worker was deployed, and each live page returns HTTP 200 with the new title and description. The `og:title` tags match the new titles. The JSON-LD `dateModified` field is 2026-11-23 on the two article pages, and `sitemap.xml` carries the same date on the three URLs.
+Status: applied on 2026-11-23. The Worker was deployed, and each live page returns HTTP 200 with the new title and description. The `og:title` tags match the new titles. The JSON-LD `dateModified` field is 2026-11-23 on the two article pages, and `sitemap.xml` carries the same date on the three URLs [Source: https://outlierweekly.com/, https://outlierweekly.com/spcx-anthropic/, https://outlierweekly.com/anthropic-ipo/ (fetched 2026-12-03)].
 
 ## Internal Linking Matrix
 
@@ -149,7 +151,7 @@ Private repositories `atto`, `GuruWatcher`, `atto-dist`, `Cemini-Financial-Suite
 | Tungsten supply thread | `https://outlierweekly.com/tungsten/` | ammonium paratungstate is the choke | Repin when a tungsten post ships. |
 | Anthropic cost thread | `https://outlierweekly.com/anthropic-ipo/` | the cost curve behind the listing | Repin when a cost post ships. |
 | Parlay pricing thread | `https://outlierweekly.com/parlay/` | the displayed American, not the product of the legs | Repin when a parlay post ships. |
-| Atlas thread | `https://outlierweekly.com/atlas/` | 9,869 Italian places from 1796 to 2026 | Repin once per quarter. |
+| Atlas thread | `https://outlierweekly.com/atlas/` | 9,869 Italian places, 1563 to 2026 on the live atlas | Repin once per quarter. |
 | Methodology thread | `https://outlierweekly.com/methodology/` | one subject, the numbers in the open, one conclusion | Repin once per quarter. |
 
 Keep one pinned thread per topic and unpin the older thread when a new one lands. Do not stack five pins on the profile. One live pin per topic, and the pin must point at a page on `outlierweekly.com`, not at a Substack post [Source: https://outlierweekly.com/sitemap.xml (retrieved 2026-11-23)].
