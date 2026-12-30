@@ -12,6 +12,7 @@ const read = (path) => readFileSync(join(publicDir, path), "utf8");
 const flavorHub = read("flavor-origins/index.html");
 const spcx = read("spcx-anthropic/index.html");
 const home = read("index.html");
+const attoHub = read("atto/index.html");
 const robots = read("robots.txt");
 const sitemap = read("sitemap.xml");
 const llms = read("llms.txt");
@@ -60,6 +61,15 @@ ok("llms has no private routes", !privatePattern.test(llms));
 ok("llms lists the Dec 1 letter", llms.includes("three-atlases-one-static-engine"));
 ok("llms lists the Dec 8 letter", llms.includes("world-spice-chili-atlas"));
 ok("llms lists the Dec 15 letter", llms.includes("world-coffee-tea-atlas"));
+ok("llms lists the Dec 30 letter", llms.includes("8700-views-100-bookmarks-zero-sales"));
+ok("home lists the Dec 30 letter", home.includes("https://outlierweekly.substack.com/p/8700-views-100-bookmarks-zero-sales"));
+ok("home has no draft placeholder", !home.includes("SUBSTACK_POST_URL"));
+ok("atto hub lists the Dec 30 letter", attoHub.includes("https://outlierweekly.substack.com/p/8700-views-100-bookmarks-zero-sales"));
+ok("atto hub links the Free Mac download", attoHub.includes("https://youratto.com/kit/latest/"));
+ok("atto hub links the MIT checklist", attoHub.includes("https://youratto.com/italian-genealogy-prompt/"));
+ok("atto hub links the Brasil guide", attoHub.includes("https://youratto.com/brasil/"));
+ok("home modified 2026-12-30", home.includes('"dateModified": "2026-12-30"'));
+ok("atto hub modified 2026-12-30", attoHub.includes('"dateModified": "2026-12-30"'));
 ok("llms lists the portfolio", ["flavororigins.com", "youratto.com", "guruwatcher.com", "terroirkit.dev"]
   .every((host) => llms.includes(host)));
 
@@ -119,6 +129,7 @@ ok("flavor hub portfolio labels Atto and GuruWatcher distinctly",
 ok("llms.txt portfolio uses exact Flavor Origins anchor", llms.includes("- [Flavor Origins](https://flavororigins.com/):"));
 ok("home has zero em-dashes", !home.includes("\u2014"));
 ok("flavor hub has zero em-dashes", !flavorHub.includes("\u2014"));
+ok("atto hub has zero em-dashes", !attoHub.includes("\u2014"));
 ok("llms.txt has zero em-dashes", !llms.includes("\u2014"));
 
 // --- 3d. GEO metadata, authorship, freshness and schema parity ------------
@@ -143,9 +154,11 @@ for (const file of geoPages) {
   try { graph = JSON.parse(rawLd)["@graph"] || []; } catch { graph = []; }
   const org = graph.find((n) => n["@type"] === "Organization") || {};
   const person = graph.find((n) => n["@type"] === "Person") || {};
+  const webpage = graph.find((n) => n["@type"] === "WebPage") || {};
+  const article = graph.find((n) => ["Article", "NewsArticle", "BlogPosting"].includes(n["@type"]));
   const card = (markup.match(/property="og:image" content="https:\/\/outlierweekly\.com\/([^"]+)"/) || [])[1];
   ok(`${label} author meta`, markup.includes('<meta name="author" content="Claudio Barone">'));
-  ok(`${label} freshness metas`, markup.includes('property="article:published_time"') && markup.includes('property="article:modified_time" content="2026-12-22"'));
+  ok(`${label} freshness metas`, markup.includes('property="article:published_time"') && !!webpage.dateModified && markup.includes(`property="article:modified_time" content="${webpage.dateModified}"`));
   ok(`${label} social card tags`, markup.includes('property="og:image:width" content="1200"') && markup.includes('property="og:image:height" content="630"') && markup.includes('name="twitter:card" content="summary_large_image"') && markup.includes('name="twitter:image:alt"'));
   ok(`${label} card image exists`, !!card && statSync(join(publicDir, card)).size > 10000);
   ok(`${label} rss link`, markup.includes('type="application/rss+xml"'));
@@ -157,8 +170,6 @@ for (const file of geoPages) {
   const metaDesc = decode((markup.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "");
   const bodyHtml = (markup.match(/<body[^>]*>([\s\S]*?)<\/body>/i) || [])[1] || markup;
   const visible = strip(bodyHtml.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " "));
-  const webpage = graph.find((n) => n["@type"] === "WebPage") || {};
-  const article = graph.find((n) => ["Article", "NewsArticle", "BlogPosting"].includes(n["@type"]));
   ok(`${label} WebPage.name matches visible H1`, !!h1 && webpage.name === h1);
   ok(`${label} Article.headline matches visible H1`, !article || article.headline === h1);
   ok(`${label} WebPage.description matches meta description`, !webpage.description || webpage.description === metaDesc);
@@ -166,7 +177,7 @@ for (const file of geoPages) {
 }
 ok("llms.txt has one H1", (llms.match(/^#\s+/gm) || []).length === 1);
 ok("llms.txt has a blockquote summary", /^>\s+\S/m.test(llms));
-ok("llms.txt has the freshness date", llms.includes("Last updated: 2026-12-22"));
+ok("llms.txt has the freshness date", llms.includes("Last updated: 2026-12-30"));
 ok("llms.txt has structured sections", ["## Owned pages", "## Letters", "## Portfolio", "## Claim fence"].every((h) => llms.includes(h)));
 
 // --- 4. Markdown negotiation on public routes ------------------------------

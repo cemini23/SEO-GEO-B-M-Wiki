@@ -2,14 +2,14 @@
 
 > Outlier Weekly is Cemini23's weekly letter on investing and AI. One subject per issue, the numbers in the open, one conclusion. This file indexes the owned hub pages on outlierweekly.com. The letters themselves live on Substack.
 
-Last updated: 2026-12-22
+Last updated: 2026-12-30
 
 ## Owned pages
 
 - [Home](https://outlierweekly.com/): the letter desk, recent letters, and the portfolio.
 - [About](https://outlierweekly.com/about/): who writes the letter, what it covers, and what it is not.
 - [Methodology](https://outlierweekly.com/methodology/): how an issue is built, and the May 2026 three-formula system.
-- [Atto](https://outlierweekly.com/atto/): the letter on Italian civil-record paperwork and the Atto desktop kit.
+- [Atto](https://outlierweekly.com/atto/): the letter on Italian civil-record paperwork and the Atto desktop kit. Atto 0.3.0 is Free on Apple Silicon Mac, $49 one-time Personal, and $299 one-time Citizenship & Pro, with a 14-day refund guarantee.
 - [Historical Atlas](https://outlierweekly.com/atlas/): 9,869 Italian places on the live atlas, 1563 to 2026. The 26 Oct 2026 letter covers the 1796 to 2026 dataset.
 - [GuruWatcher](https://outlierweekly.com/guruwatcher/): newsletter price levels to Discord, alert-only.
 - [SPCX / Anthropic](https://outlierweekly.com/spcx-anthropic/): the relative-value letter on listed SPCX and unlisted Anthropic.
@@ -27,6 +27,7 @@ Last updated: 2026-12-22
 
 Letters live on [outlierweekly.substack.com](https://outlierweekly.substack.com/), which is canonical. The [RSS feed](https://outlierweekly.substack.com/feed) carries every issue. Newest first.
 
+- [8,700 Views, 100 Bookmarks, Zero Sales: Why We Opened Atto 0.3.0 for Free](https://outlierweekly.substack.com/p/8700-views-100-bookmarks-zero-sales): 30 December 2026. Hub: https://outlierweekly.com/atto/. The December 2026 X genealogy wave and the Atto 0.3.0 pricing change: Free on Apple Silicon Mac, $49 one-time Personal, and $299 one-time Citizenship & Pro.
 - [Two Plants, Two Biochemistries, One Open Map: Inside the World Coffee & Tea Atlas](https://outlierweekly.substack.com/p/world-coffee-tea-atlas): 15 December 2026. Hub: https://outlierweekly.com/flavor-origins/. The deep dive on the World Coffee & Tea Atlas.
 - [Rethinking Heat, Coumarin, and Color: Inside the World Spice & Chili Atlas](https://outlierweekly.substack.com/p/world-spice-chili-atlas): 8 December 2026. Hub: https://outlierweekly.com/flavor-origins/. The deep dive on the World Spice & Chili Atlas: ASTA Method 21.3 heat with the 0.9431 conversion, ISO 3632-1:2025 saffron tiers, and an EFSA coumarin calculator across four cinnamon species. It holds 115 expressions, 35 blends, and 35 milestones.
 - [Three Atlases, One Static Engine: 874 Expressions and Zero Tile Bills](https://outlierweekly.substack.com/p/three-atlases-one-static-engine): 1 December 2026. Hub: https://outlierweekly.com/flavor-origins/. The trilogy letter on the spirits, spice, and coffee and tea atlases.
